@@ -7,6 +7,9 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'Apply only to the prepared NadiOrbit runtime after Flyway migration 7';
     END IF;
+    -- Neon can inherit default grants from older setup. Restrict new objects explicitly.
+    REVOKE DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.attendance_codes FROM orbit_app;
+    REVOKE ALL ON public.gym_member_audit, public.platform_gym_audit FROM orbit_app;
     GRANT SELECT, INSERT, UPDATE ON TABLE public.attendance_codes TO orbit_app;
     GRANT USAGE ON SEQUENCE public.attendance_codes_id_seq TO orbit_app;
     GRANT INSERT ON TABLE public.gym_member_audit TO orbit_app;

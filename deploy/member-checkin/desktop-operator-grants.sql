@@ -8,6 +8,7 @@ BEGIN
         RAISE EXCEPTION 'Requires the existing private desktop role and NadiOrbit migration 7';
     END IF;
     GRANT UPDATE (archived) ON public.gyms TO orbit_desktop_admin;
+    REVOKE ALL ON public.platform_gym_audit FROM orbit_desktop_admin;
     GRANT INSERT ON public.platform_gym_audit TO orbit_desktop_admin;
     GRANT USAGE ON SEQUENCE public.platform_gym_audit_id_seq TO orbit_desktop_admin;
     IF has_schema_privilege('orbit_desktop_admin','public','CREATE')
