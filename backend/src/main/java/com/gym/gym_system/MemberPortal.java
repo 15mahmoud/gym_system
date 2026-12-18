@@ -7,6 +7,7 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,20 +17,23 @@ class MemberPortal {
     private final GymOperations gymOps;
     private final PlatformBilling platform;
     private final Clock clock;
-    MemberPortal(GymStore db,GymOperations gymOps,PlatformBilling platform,Clock clock){
-        this.db=db;this.gymOps=gymOps;this.platform=platform;this.clock=clock;
+    private final MemberSms sms;
+    private final boolean passwordEnrollment;
+    MemberPortal(GymStore db,GymOperations gymOps,PlatformBilling platform,Clock clock,MemberSms sms,
+                 @Value("${gym.member.password-enabled:false}") boolean passwordEnrollment){
+        this.db=db;this.gymOps=gymOps;this.platform=platform;this.clock=clock;this.sms=sms;this.passwordEnrollment=passwordEnrollment;
     }
 
     Gym publicRecord(String slug) {
         var gym=db.bySlug(slug);
-        if(gym==null || !platform.gym(slug).canOperate()) throw ApiProblem.missing();
+        if(gym==null || gym.archived || !platform.gym(slug).canOperate()) throw ApiProblem.missing();
         return gym;
     }
-    PublicGym publicGym(String slug) {
+    PublicGym publicGym(String slug,boolean requesterLocal) {
         var gym=publicRecord(slug);
         var plans=db.entityManager().createQuery("from Plan where gymId=:gym and active=true order by id",Plan.class)
            .setParameter("gym",gym.id).getResultStream().map(p->new PortalPlan(p.id,p.name,p.durationDays,p.price)).toList();
-        return new PublicGym(gym.slug,gym.name,plans);
+        return new PublicGym(gym.slug,gym.name,plans,passwordEnrollment,!passwordEnrollment && sms.available(requesterLocal),gym.bookingsEnabled);
     }
     static String normalize(String in) {
         var digits=new StringBuilder();
@@ -66,13 +70,13 @@ class MemberPortal {
             }
             db.add(a,proof.gymId());
         }
-        return new Principal(proof.gymId(),a.id);
+        return new Principal(proof.gymId(),a.id,a.sessionVersion);
     }
 
     MemberSession session(Principal principal) {
         var a=account(principal);
         var gym=db.entityManager().find(Gym.class,principal.gymId());
-        if(gym==null) throw ApiProblem.missing();
+        if(gym==null || gym.archived) throw ApiProblem.missing();
         Member m=a.memberId==null?null:db.get(Member.class,principal.gymId(),a.memberId);
         if(m!=null && (m.archived || !a.phone.equals(normalizedOrNull(m.phone)))) m=null;
         return new MemberSession(gym.slug,gym.name,m==null?null:m.id,m==null?a.submittedName:m.name,
@@ -80,24 +84,38 @@ class MemberPortal {
     }
 
     List<Link> links(long gym) {
-        return db.all(MemberPortalAccount.class,gym).stream().filter(a->a.proposedMemberId!=null || !a.status.equals("ACTIVE"))
+        return db.all(MemberPortalAccount.class,gym).stream().filter(a->!a.status.equals("ACTIVE") && (a.recoveryTokenHash==null || a.enrollmentProofHash!=null))
             .map(MemberPortal::link).toList();
     }
     @Transactional
-    Link reviewLink(long gym,long id,boolean approve) {
+    Link reviewLink(GymPrincipal staff,long id,boolean approve,String reviewCode) {
+        long gym=staff.gymId();
         db.lockGym(gym);
         var a=db.get(MemberPortalAccount.class,gym,id);
-        if(approve && a.status.equals("ACTIVE") && a.proposedMemberId!=null) return link(a);
+        if(approve && a.status.equals("ACTIVE") && a.memberId!=null) return link(a);
         if(!approve && a.status.equals("REJECTED")) return link(a);
         if(!a.status.equals("PENDING") && !(approve && a.status.equals("REJECTED"))) throw ApiProblem.missing();
+        if(a.recoveryTokenHash!=null)
+            throw ApiProblem.conflict("RECOVERY_PENDING","Ask the member to complete their new password link.");
         if(approve) {
+            boolean enrollment=a.enrollmentProofHash!=null;
+            if(enrollment && !MemberPasswords.validReviewCode(reviewCode,a.enrollmentProofHash))
+                throw ApiProblem.conflict("ENROLLMENT_PROOF_REQUIRED","Check the enrollment code shown by the member.");
             var matches=historical(gym,a.phone);
-            if(matches.size()!=1 || matches.get(0).archived) throw ApiProblem.conflict("LINK_AMBIGUOUS","Reconcile the existing phone record before confirming.");
-            var m=matches.get(0);
+            if(matches.size()>1 || matches.size()==1 && matches.get(0).archived || matches.isEmpty() && !enrollment)
+                throw ApiProblem.conflict("LINK_AMBIGUOUS","Reconcile the existing phone record before confirming.");
+            Member m;
+            if(matches.isEmpty()) {
+                var member=gymOps.createMember(gym,new GymModels.MemberInput(a.submittedName,a.phone,null,null));
+                m=db.get(Member.class,gym,member.id());
+            } else {
+                m=matches.get(0);
+            }
             var bound=db.entityManager().createQuery("select count(a) from MemberPortalAccount a where gymId=:gym and memberId=:member",Long.class)
                 .setParameter("gym",gym).setParameter("member",m.id).getSingleResult();
             if(bound>0) throw ApiProblem.conflict("LINK_AMBIGUOUS","This record already has a portal account.");
-            a.proposedMemberId=m.id;a.memberId=m.id;a.status="ACTIVE";
+            a.proposedMemberId=m.id;a.memberId=m.id;a.status="ACTIVE";a.enrollmentProofHash=null;
+            MemberPasswords.audit(db,clock,staff,m.id,"PORTAL_LINK_APPROVED");
         } else a.status="REJECTED";
         return link(a);
     }
@@ -195,7 +213,15 @@ class MemberPortal {
         gymOps.unbook(gym,id,booking);
     }
 
-    private MemberPortalAccount account(Principal p) {return db.get(MemberPortalAccount.class,p.gymId(),p.accountId());}
+    private MemberPortalAccount account(Principal p) {
+        var gym=db.entityManager().find(Gym.class,p.gymId());
+        if(gym==null || gym.archived) throw ApiProblem.missing();
+        var a=db.get(MemberPortalAccount.class,p.gymId(),p.accountId());
+        if(a.sessionVersion!=p.sessionVersion())
+            throw new ApiProblem(HttpStatus.UNAUTHORIZED,"UNAUTHENTICATED","Please sign in again.");
+        return a;
+    }
+    Member activeMember(Principal p) {return member(p);}
     private Member member(Principal p) {
         var a=account(p);
         if(!"ACTIVE".equals(a.status)||a.memberId==null)
@@ -204,11 +230,11 @@ class MemberPortal {
         if(m.archived || !a.phone.equals(normalizedOrNull(m.phone))) throw new ApiProblem(HttpStatus.FORBIDDEN,"LINK_PENDING","Ask your gym to review your member account.");
         return m;
     }
-    private MemberPortalAccount accountByPhone(long gym,String phone) {
+    MemberPortalAccount accountByPhone(long gym,String phone) {
         return db.entityManager().createQuery("from MemberPortalAccount where gymId=:gym and phone=:phone",MemberPortalAccount.class)
             .setParameter("gym",gym).setParameter("phone",phone).getResultStream().findFirst().orElse(null);
     }
-    private List<Member> historical(long gym,String phone) {
+    List<Member> historical(long gym,String phone) {
         String local=phone.substring(3),international=phone.substring(1);
         return db.entityManager().createQuery("from Member where gymId=:gym and phoneKey in :keys",Member.class)
             .setParameter("gym",gym).setParameter("keys",Set.of("0"+local,local,international,"00"+international)).getResultList();
@@ -221,7 +247,7 @@ class MemberPortal {
         var today=LocalDate.now(clock);
         return s.cancelled?"CANCELLED":s.frozenOn!=null?"FROZEN":today.isBefore(s.startDate)?"UPCOMING":today.isAfter(s.endDate)?"EXPIRED":"ACTIVE";
     }
-    private static Link link(MemberPortalAccount a) {return new Link(a.id,a.submittedName,a.phone,a.proposedMemberId,a.status,a.createdAt);}
+    private static Link link(MemberPortalAccount a) {return new Link(a.id,a.submittedName,a.phone,a.proposedMemberId,a.status,a.createdAt,a.enrollmentProofHash!=null);}
     private static PurchaseView purchaseView(MemberPurchaseRequest r,Member m) {
         return new PurchaseView(r.id,r.memberId,m==null?"":m.name,r.planId,r.planName,r.amount,r.method,r.reference,r.status,r.createdAt);
     }

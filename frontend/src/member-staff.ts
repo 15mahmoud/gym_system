@@ -17,7 +17,7 @@ export class MemberStaff implements OnInit {
  date=(x:string)=>platformDate(this.lang,x);
  links:MemberLink[]=[]; requests:MemberPurchase[]=[];
  tab:ReviewKind='requests'; pendingOnly=true; error=''; feedback=''; formError='';
- qr=''; qrError=false; qrBusy=false; shareFeedback=''; loading=true; submitting=false; checked=false;
+ qr=''; qrError=false; qrBusy=false; shareFeedback=''; loading=true; submitting=false; checked=false; reviewCode='';
  selected:{kind:ReviewKind; action:ReviewAction; record:MemberLink|MemberPurchase}|null=null;
  readonly localLink=['127.0.0.1','localhost','[::1]'].includes(location.hostname);
  get enrolmentUrl(){return location.origin+location.pathname+'#join/'+encodeURIComponent(this.slug);}
@@ -25,6 +25,7 @@ export class MemberStaff implements OnInit {
  get visibleRequests(){return this.pendingOnly?this.requests.filter(x=>x.status==='PENDING'):this.requests;}
  get selectedPayment(){return this.selected?.kind==='requests'?this.selected.record as MemberPurchase:null;}
  get selectedLink(){return this.selected?.kind==='links'?this.selected.record as MemberLink:null;}
+ get reviewCodeValid(){return /^[A-Z0-9]{12}$/.test(this.reviewCode.trim().toUpperCase());}
  get pendingLinks(){return this.links.filter(x=>x.status==='PENDING').length;}
  get pendingPurchases(){return this.requests.filter(x=>x.status==='PENDING').length;}
  ngOnInit(){void this.load();}
@@ -49,17 +50,17 @@ export class MemberStaff implements OnInit {
    finally{this.qrBusy=false;this.render();}
  }
  review(kind:ReviewKind,action:ReviewAction,record:MemberLink|MemberPurchase){
-   this.selected={kind,action,record};this.checked=false;this.formError='';this.feedback='';this.render();
+   this.selected={kind,action,record};this.checked=false;this.reviewCode='';this.formError='';this.feedback='';this.render();
    requestAnimationFrame(()=>{const dialog=this.reviewDialog?.nativeElement;if(dialog&&!dialog.open)dialog.showModal();});
  }
- closeReview(){this.reviewDialog?.nativeElement.close();this.selected=null;this.checked=false;this.formError='';this.render();}
+ closeReview(){this.reviewDialog?.nativeElement.close();this.selected=null;this.checked=false;this.reviewCode='';this.formError='';this.render();}
  async confirm(){
   const current=this.selected;
-  if(!current||this.submitting||current.action==='approve'&&!this.checked)return;
+  if(!current||this.submitting||current.action==='approve'&&(!this.checked||(this.selectedLink?.reviewProofRequired&&!this.reviewCodeValid)))return;
   this.submitting=true;this.formError='';this.render();
   try{
    await this.api.csrf();
-   await this.api.post('/member-staff/'+current.kind+'/'+current.record.id+'/'+current.action);
+   await this.api.post('/member-staff/'+current.kind+'/'+current.record.id+'/'+current.action,current.action==='approve'&&this.selectedLink?.reviewProofRequired?{reviewCode:this.reviewCode.trim().toUpperCase()}:{});
    this.closeReview();this.feedback='staffReviewDone';await this.load();
   }catch(e){this.formError=platformError(e);}
   finally{this.submitting=false;this.render();}

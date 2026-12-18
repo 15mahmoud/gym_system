@@ -22,7 +22,11 @@ export class MemberNotifications implements OnInit {
  async load(){
   this.pending=true;this.error='';this.render();
   try{
-   const [items,prefs]=await Promise.all([this.api.get<MemberNotification[]>('/member/notifications'),this.api.get<NotificationPreferences>('/member/notifications/preferences')]);
+   const prefs=await this.api.get<NotificationPreferences>('/member/notifications/preferences');
+   if(prefs.renewalOptIn)await this.api.csrf();
+   const items=prefs.renewalOptIn
+    ? await this.api.post<MemberNotification[]>('/member/notifications/refresh',{})
+    : await this.api.get<MemberNotification[]>('/member/notifications');
    this.data=items;this.preferences=prefs;this.savedOptIn=prefs.renewalOptIn;
   }catch(e){this.error=platformError(e);}
   finally{this.pending=false;this.render();}
@@ -34,6 +38,9 @@ export class MemberNotifications implements OnInit {
    await this.api.csrf();
    const prefs=await this.api.put<NotificationPreferences>('/member/notifications/preferences',{renewalOptIn:this.preferences.renewalOptIn});
    this.preferences=prefs;this.savedOptIn=prefs.renewalOptIn;this.notice='notificationSaved';
+   if(prefs.renewalOptIn){
+    this.data=await this.api.post<MemberNotification[]>('/member/notifications/refresh',{});
+   }
   }catch(e){this.preferenceError=platformError(e);}
   finally{this.saving=false;this.render();}
  }

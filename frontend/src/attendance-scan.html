@@ -1,0 +1,13 @@
+<section class="panel attendance-reader">
+ <div class="panel-head"><div><h2>{{t('attendanceScan')}}</h2><p>{{t('attendanceScanCopy')}}</p></div><span class="stat-icon lemon"><gym-icon name="checkins"/></span></div>
+ <div class="attendance-reader-body">
+  <video #preview [hidden]="!scanning" autoplay playsinline muted [attr.aria-label]="t('attendancePreview')"></video>
+  <div class="row-actions">
+   @if(scanning){<button type="button" class="btn outline" (click)="stop()">{{t('attendanceStopCamera')}}</button>}
+   @else{<button type="button" class="btn primary" [disabled]="busy" (click)="open()">{{t(busy?'loading':'attendanceOpenCamera')}}</button>}
+   <button class="btn outline" type="button" (click)="useManual()">{{t('recordCheck')}}</button>
+  </div>
+  @if(error){<div class="alert" role="alert"><gym-icon name="alert"/>{{t(error)}}</div>}
+  @if(feedback){<div class="platform-success" role="status"><gym-icon name="check"/>{{t(feedback)}}</div>}
+ </div>
+</section>

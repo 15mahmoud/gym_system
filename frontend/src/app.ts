@@ -14,11 +14,13 @@ import { MemberStaff } from './member-staff';
 import { ImportMembers } from './import-members';
 import { Renewals } from './renewals';
 import { Billing } from './platform-api';
+import { AttendanceScan } from './attendance-scan';
+import { MemberRecovery } from './member-recovery';
 
 interface DialogSpec { title:string; fields:Field[]; call:()=>Promise<unknown>; success:string; body?:string }
 const views:View[]=['overview','members','memberships','plans','checkins','classes','finance','staff','billing','memberRequests','renewals','imports'];
 const ownerNav:View[]=['finance','staff','billing','imports'];
-@Component({selector:'gymdesk-app',imports:[CommonModule,FormsModule,Icon,Landing,BillingPage,OperatorConsole,MemberPortal,MemberStaff,ImportMembers,Renewals],templateUrl:'./app.html'})
+@Component({selector:'gymdesk-app',imports:[CommonModule,FormsModule,Icon,Landing,BillingPage,OperatorConsole,MemberPortal,MemberStaff,ImportMembers,Renewals,AttendanceScan,MemberRecovery],templateUrl:'./app.html'})
 export class App {
  private http=inject(HttpClient);
  private change=inject(ChangeDetectorRef);
@@ -28,13 +30,15 @@ export class App {
  operatorMfaRequired=false;
  private operatorEpoch=0;
  private gymBootStarted=false;
- joinSlug='';
+ joinSlug='';joinRecoveryToken='';joinRouteKey=0;
  platformBilling:Billing|null=null;
  @ViewChild('modal') modal?:ElementRef<HTMLDialogElement>;
  @ViewChild('main') main?:ElementRef<HTMLElement>;
  nav:View[]=[...views.slice(0,6),'memberRequests','renewals']; ownerNav=ownerNav;
  lang: 'ar'|'en'=(localStorage.getItem('nadiorbit-language')??localStorage.getItem('gymdesk-language'))==='en'?'en':'ar';
  get rtl(){return this.lang==='ar';}
+ bookingsEnabled=true;bookingSettingsReady=false;bookingSettingsBusy=false;
+ get visibleNav(){return this.nav.filter(x=>x!=='classes'||this.bookingsEnabled);}
  t=(key:string)=>translate(this.lang,key);
  page:View='overview';
  menuOpen=false; booting=true; loading=false; authBusy=false; formBusy=false;
@@ -44,6 +48,7 @@ export class App {
  userEpoch=0;
  authError=''; dataError=''; formError='';
  toast=''; toastId=0;
+ attendanceSearch='';
  memberSearch=''; memberFilter='current'; membershipSearch=''; membershipFilter='all';
  financeTab:'payments'|'expenses'='payments'; staffEnabled=true;
  members:Member[]=[]; plans:Plan[]=[]; memberships:Membership[]=[]; payments:Payment[]=[]; checkins:CheckIn[]=[]; expenses:Expense[]=[]; classes:GymClass[]=[]; staff:Staff[]=[];
@@ -58,8 +63,11 @@ export class App {
  switchLanguage(){this.lang=this.rtl?'en':'ar';localStorage.setItem('nadiorbit-language',this.lang);this.syncLanguage();}
  @HostListener('window:hashchange') hashChange(){
    const raw=location.hash.slice(1); const wanted=raw as View; const prev=this.screen;
-   const join=/^join\/([a-z0-9][a-z0-9-]{1,62})$/.exec(raw);
-   this.joinSlug=join?.[1]??'';
+   const join=/^join\/([a-z0-9][a-z0-9-]{1,62})(?:\/recover\/([A-Za-z0-9_-]{20,120}))?$/.exec(raw);
+   const nextSlug=join?.[1]??'';
+   if(nextSlug!==this.joinSlug||join?.[2]){this.joinRecoveryToken=join?.[2]??'';this.joinRouteKey++;}
+   this.joinSlug=nextSlug;
+   if(join?.[2])history.replaceState(null,'',location.pathname+location.search+'#join/'+nextSlug);
    this.screen=raw==='operator'?'operator':join?'join':raw==='register'?'register':raw==='login'?'login':views.includes(wanted)?'gym':(!raw||raw==='home')?'home':'missing';
    if(this.screen==='operator'&&prev!=='operator')void this.probeOperator();
    else if(this.screen!=='operator'&&prev==='operator'){++this.operatorEpoch;this.operatorEntry='checking';}
@@ -69,6 +77,7 @@ export class App {
    if((this.screen==='login'||this.screen==='register')&&this.user){this.screen='gym';}
    this.registerMode=this.screen==='register';
    this.page=views.includes(wanted)&&(!this.user||this.isOwner||!ownerNav.includes(wanted))?wanted:'overview';
+   if(this.page==='classes'&&!this.bookingsEnabled)this.page='overview';
    if(this.page!=='classes')this.selectedClass=null;
    this.menuOpen=false;this.render();
  }
@@ -112,7 +121,7 @@ export class App {
    this.selectedClass=null;this.selectedReceipt=null;this.bookings=[];this.dataError='';this.toast='';this.toastId++;this.staffEnabled=true;
    this.memberFilter='current';this.memberSearch='';this.membershipFilter='all';this.membershipSearch='';this.financeTab='payments';
  }
- private clear(){this.closeDialog();this.user=null;this.reset();this.registerMode=false;this.username='';this.gymSlug='';this.authError='';location.hash='login';this.hashChange();this.render();}
+ private clear(){this.bookingSettingsReady=false;this.bookingsEnabled=true;this.closeDialog();this.user=null;this.reset();this.registerMode=false;this.username='';this.gymSlug='';this.authError='';location.hash='login';this.hashChange();this.render();}
  private error(e:unknown){
    if(!(e instanceof HttpErrorResponse))return 'error';
    if(e.status===0||(e.status>=502&&e.status<=504))return 'offline';
@@ -128,6 +137,9 @@ export class App {
    const job=<T>(endpoint:string,write:(r:T)=>void)=>{jobs.push(this.get<T>(endpoint).then(r=>{if(epoch===this.userEpoch)write(r);}));};
    this.loading=true;this.dataError='';this.render();
    job<Dashboard>('/dashboard',r=>this.dashboard=r);job<Member[]>('/members',r=>this.members=r);job<Plan[]>('/plans',r=>this.plans=r);
+   jobs.push(this.get<{bookingsEnabled:boolean}>('/gym-settings').then(settings=>{
+     if(epoch===this.userEpoch){this.bookingsEnabled=settings.bookingsEnabled;this.bookingSettingsReady=true;if(!settings.bookingsEnabled&&this.page==='classes')this.setPage('overview');}
+   }).catch(e=>{if(e instanceof HttpErrorResponse&&e.status===404)return;throw e;}));
    job<Membership[]>('/memberships',r=>this.memberships=r);job<Payment[]>('/payments',r=>this.payments=r);job<CheckIn[]>('/check-ins',r=>this.checkins=r);job<GymClass[]>('/classes',r=>this.classes=r);
    if(this.isOwner){
      job<Expense[]>('/expenses',r=>this.expenses=r);
@@ -210,7 +222,24 @@ export class App {
    this.formAction(existing?'renew':'addMembership',[this.select('memberId','member',this.memberOptions()),this.select('planId','plan',plans),this.field('startDate','startDate','date',{required:true})],{memberId:member??null,planId:plans.some(p=>p.value===existing?.planId)?existing!.planId:null,startDate},'POST','/memberships',()=>({memberId:this.num('memberId'),planId:this.num('planId'),startDate:this.str('startDate')}));
  }
  membershipAction(action:'freeze'|'resume'|'cancel',m:Membership){this.confirm(action==='cancel'?'cancelMembership':action,'/memberships/'+m.id+'/'+action,'POST',action==='cancel'?'cancelWarning':'confirmAction');}
- checkIn(member?:number){this.formAction('recordCheck',[this.select('memberId','member',this.memberOptions())],{memberId:member??null},'POST','/check-ins',()=>({memberId:this.num('memberId')}));}
+ async toggleBookings(value:boolean){
+   if(!this.isOwner||!this.bookingSettingsReady||this.bookingSettingsBusy)return;
+   this.bookingSettingsBusy=true;const epoch=this.userEpoch;this.render();
+   try{await this.get('/auth/csrf');const prefs=await this.req<{bookingsEnabled:boolean}>('PUT','/gym-settings',{bookingsEnabled:value});
+    if(epoch===this.userEpoch){this.bookingsEnabled=prefs.bookingsEnabled;this.notice('saved');}
+   }catch(e){if(epoch===this.userEpoch)this.notice(this.error(e));}
+   finally{this.bookingSettingsBusy=false;this.render();}
+ }
+ scannedVisit(visit:CheckIn){if(!this.user)return;this.checkins=[visit,...this.checkins.filter(c=>c.id!==visit.id)];void this.refresh();}
+ voidVisit(visit:CheckIn){
+   if(!this.isOwner||visit.voidedAt)return;
+   this.formAction('attendanceVoid',[this.field('reason','attendanceReason','text',{required:true,minLength:3,maxLength:200,wide:true})],{reason:''},'POST','/check-ins/'+visit.id+'/void',()=>({reason:this.str('reason')}));
+ }
+ get attendanceMembers(){
+   const q=this.attendanceSearch.trim().toLocaleLowerCase().replace(/[٠-٩۰-۹]/g,ch=>String(ch.charCodeAt(0)-(ch.charCodeAt(0)>=0x6F0?0x6F0:0x660)));
+   return this.members.filter(m=>!m.archived&&(m.id===Number(this.form['memberId'])||!q||m.name.toLocaleLowerCase().includes(q)||m.phone.includes(q)||String(m.id)===q.replace(/^#/,'') )).slice(0,100);
+ }
+ checkIn(member?:number){this.attendanceSearch='';this.formAction('recordCheck',[this.field('memberId','member','attendance-member',{required:true,wide:true})],{memberId:member??null},'POST','/check-ins',()=>({memberId:this.num('memberId')}));}
  addPayment(m?:Membership){
    const owed=this.memberships.filter(x=>x.balance>0&&x.status!=='CANCELLED');
    this.formAction('addPayment',[this.select('membershipId','memberships',owed.map(x=>({value:x.id,label:this.memberName(x.memberId)+' · '+this.planName(x.planId)+' · '+this.money(x.balance)}))),this.field('amount','amount','number',{required:true,min:.01,step:'.01'}),this.select('method','method',['CASH','VODAFONE_CASH','CARD','TRANSFER'].map(value=>({value,label:this.t(value)}))),this.field('notes','notes','textarea',{wide:true,maxLength:500})],{membershipId:m?.id??null,amount:m?.balance??null,method:'CASH',notes:''},'POST','/payments',()=>({membershipId:this.num('membershipId'),amount:this.num('amount'),method:this.str('method'),notes:this.str('notes')}));

@@ -388,3 +388,14 @@ dialog::backdrop{background:#101a1cb0}
 .billing-static-methods>span{display:flex;align-items:center;gap:7px;border:1px solid #dce7db;border-radius:9px;padding:9px;background:#f5f9f0;color:#304939;font-size:12px;font-weight:850}
 .billing-plan-static{cursor:default}
 @media(max-width:680px){.renewal-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.renewal-settings-form{align-items:start}.member-notice{grid-template-columns:auto minmax(0,1fr)}.member-notice .btn{grid-column:2;justify-self:start}.member-nav button{font-size:10px;padding:4px 7px}.import-metrics{gap:6px}.import-metrics>div strong{font-size:21px}}
+
+/* Front-desk release: member proof, recoverable sessions and accessible camera controls. */
+.member-review-code {display:grid;gap:.35rem;padding:.8rem 1rem;border:1px solid rgba(127,127,127,.26);border-radius:.8rem;}
+.member-review-code output {font-family:ui-monospace,monospace;font-weight:700;letter-spacing:.08em;font-size:clamp(1.1rem,4vw,1.55rem);overflow-wrap:anywhere;user-select:all;}
+.member-personal-qr > img {display:block;max-inline-size:100%;block-size:auto;background:#fff;border-radius:.75rem;margin:1rem auto;}
+.member-personal-qr > p,.member-personal-qr > .btn,.member-personal-qr > .alert {margin:1rem;}
+.attendance-reader {margin-block-end:1rem;}
+.attendance-reader-body {display:grid;gap:1rem;padding:0 1.25rem 1.25rem;}
+.attendance-reader video {display:block;inline-size:min(100%,34rem);aspect-ratio:4 / 3;object-fit:cover;background:#111b20;border-radius:.8rem;}
+.attendance-reader video[hidden] {display:none;}
+.attendance-reason {display:block;margin-block-start:.4rem;max-inline-size:28ch;overflow-wrap:anywhere;}

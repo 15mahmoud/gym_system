@@ -55,8 +55,8 @@ class MemberPortalTest {
         assertThat(actor.get("/member/auth/me",200).get("memberId").asLong()).isEqualTo(id);
         actor.get("/member/memberships",200);
         owner.call(HttpMethod.PUT,"/members/"+id,Map.of("name","Private Historical Name","phone","01059309234"),200);
-        actor.get("/member/memberships",403);
-        assertThat(actor.get("/member/auth/me",200).get("memberId").isNull()).isTrue();
+        actor.get("/member/memberships",401);
+        actor.get("/member/auth/me",401);
         actor.post(otp+"verify",code,401); // One-time proof cannot be replayed after use.
     }
 
@@ -84,6 +84,29 @@ class MemberPortalTest {
         actor.post(book,Map.of(),409);
         assertThat(actor.get("/member/classes",200).toString()).contains("\"myBookingId\":"+booking);
         actor.call(HttpMethod.DELETE,book+"/"+booking,null,204);
+    }
+
+    @Test void checkInCodeIsPersonalTenantBoundAndSingleUse() throws Exception {
+        Client owner=staff("iron-house"), other=staff("pulse-studio");
+        Client actor=new Client();
+        String endpoint="/member/gyms/iron-house/auth/";
+        var challenge=actor.post(endpoint+"start",Map.of("phone","01593841183"),200);
+        var account=actor.post(endpoint+"verify",Map.of("challengeId",challenge.get("challengeId").asText(),
+            "code",challenge.get("demoCode").asText(),"name","Synthetic attendance member"),200);
+        long member=account.get("memberId").asLong();
+        assertThat(actor.post("/member/check-in-code",Map.of(),409).get("code").asText()).isEqualTo("NO_ACTIVE_MEMBERSHIP");
+        long plan=id(owner.get("/plans",200).get(0));
+        owner.post("/memberships",Map.of("memberId",member,"planId",plan,"startDate",LocalDate.now(ZoneId.of("Africa/Cairo"))),201);
+        String previous=actor.post("/member/check-in-code",Map.of(),200).get("token").asText();
+        String token=actor.post("/member/check-in-code",Map.of(),200).get("token").asText();
+        assertThat(token).matches("[A-Za-z0-9_-]{43}").isNotEqualTo(previous);
+        assertThat(owner.post("/check-ins/scan",Map.of("token",previous),409).get("code").asText()).isEqualTo("QR_INVALID");
+        assertThat(other.post("/check-ins/scan",Map.of("token",token),409).get("code").asText()).isEqualTo("QR_INVALID");
+        assertThat(actor.post("/check-ins/scan",Map.of("token",token),401).get("code").asText()).isEqualTo("UNAUTHENTICATED");
+        var entry=owner.post("/check-ins/scan",Map.of("token",token),201);
+        assertThat(entry.get("memberId").asLong()).isEqualTo(member);
+        assertThat(entry.get("method").asText()).isEqualTo("QR");
+        assertThat(owner.post("/check-ins/scan",Map.of("token",token),409).get("code").asText()).isEqualTo("ALREADY_CHECKED_IN");
     }
 
     private long id(JsonNode n){return n.get("id").asLong();}

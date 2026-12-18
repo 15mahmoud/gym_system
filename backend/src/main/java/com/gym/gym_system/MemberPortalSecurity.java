@@ -24,9 +24,10 @@ class MemberPortalSecurity {
             .requestCache(s->s.disable()).formLogin(s->s.disable()).httpBasic(s->s.disable()).logout(s->s.disable())
             .csrf(s->s.csrfTokenRepository(csrf).csrfTokenRequestHandler(new GymSecurity.AngularCsrfHandler()))
             .authorizeHttpRequests(s->s.requestMatchers(HttpMethod.GET,"/api/member/gyms/*").permitAll()
-                .requestMatchers(HttpMethod.POST,"/api/member/gyms/*/auth/start","/api/member/gyms/*/auth/verify").permitAll()
+                .requestMatchers(HttpMethod.POST,"/api/member/gyms/*/auth/start","/api/member/gyms/*/auth/verify",
+                "/api/member/gyms/*/auth/register","/api/member/gyms/*/auth/login","/api/member/gyms/*/auth/recover").permitAll()
                 .anyRequest().hasRole("PORTAL_MEMBER"))
-            .exceptionHandling(s->s.authenticationEntryPoint((q,r,e)->GymSecurity.error(json,r,401,"UNAUTHENTICATED","Verify your phone to continue."))
+            .exceptionHandling(s->s.authenticationEntryPoint((q,r,e)->GymSecurity.error(json,r,401,"UNAUTHENTICATED","Sign in to your member account to continue."))
                 .accessDeniedHandler((q,r,e)->GymSecurity.error(json,r,403,e instanceof CsrfException?"CSRF":"FORBIDDEN","This request is not permitted."))).build();
     }
 }

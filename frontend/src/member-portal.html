@@ -9,22 +9,35 @@
   <main class="member-wrap member-auth">
    <section class="member-auth-art"><span class="orbit-kicker"><i></i>{{t('memberPortal')}}</span><h1>{{t('memberWelcome')}}<bdi>{{gym?.gymName}}</bdi></h1><p>{{t('memberIntro')}}</p><div class="member-art-mark"><img src="assets/logo.svg" alt=""></div></section>
    <section class="panel member-auth-panel">
-    @if(!challenge){
-     <form class="login-form" ngNoForm (submit)="$event.preventDefault();sendCode()">
-      <span class="auth-tag"><gym-icon name="phone"/>{{t('memberPortal')}}</span><h2>{{t('memberPhone')}}</h2><p>{{t('memberPhoneHint')}}</p>
+    @if(gym?.passwordEnrollment){
+     <form class="login-form" ngNoForm (submit)="$event.preventDefault();authenticate()">
+      <span class="auth-tag"><gym-icon name="members"/>{{t('memberPortal')}}</span>
+      <h2>{{t(authMode==='register'?'memberCreateAccount':authMode==='recover'?'memberResetPassword':'login')}}</h2>
+      <p>{{t(authMode==='register'?'memberRegisterCopy':authMode==='recover'?'memberNewPasswordCopy':'memberLoginCopy')}}</p>
+      @if(authNotice){<div class="platform-success" role="status"><gym-icon name="check"/>{{t(authNotice)}}</div>}
+      @if(reviewCode){<div class="member-review-code"><strong>{{t('memberReviewCode')}}</strong><output dir="ltr">{{reviewCode}}</output><small>{{t('memberReviewCodeCopy')}}</small></div>}
       @if(authError){<div class="alert" role="alert"><gym-icon name="alert"/>{{t(authError)}}</div>}
-      <label>{{t('memberPhone')}}<input dir="ltr" name="memberPhone" type="tel" [(ngModel)]="phone" autocomplete="tel" inputmode="tel" maxlength="28" required placeholder="010 0000 0000"></label>
-      <button type="submit" class="btn primary auth-submit" [disabled]="busy">{{t(busy?'loading':'sendCode')}}<gym-icon name="arrow" class="directional"/></button>
+      @if(authMode==='register'){
+       <label>{{t('displayMemberName')}}<input dir="auto" name="memberName" [(ngModel)]="name" maxlength="120" autocomplete="name" required></label>
+      }
+      @if(authMode!=='recover'){
+       <label>{{t('memberPhone')}}<input dir="ltr" name="memberPhone" type="tel" [(ngModel)]="phone" [attr.autocomplete]="authMode==='login'?'username':'tel'" inputmode="tel" maxlength="28" required placeholder="010 0000 0000"></label>
+      }
+      <label>{{t(authMode==='recover'?'memberNewPassword':'password')}}<input dir="ltr" type="password" name="memberPassword" [(ngModel)]="password" [attr.autocomplete]="authMode==='login'?'current-password':'new-password'" [attr.minlength]="authMode==='login'?null:12" maxlength="72" required></label>
+      @if(authMode!=='login'){
+       <label>{{t('memberConfirmPassword')}}<input dir="ltr" type="password" name="memberConfirmation" [(ngModel)]="confirmation" autocomplete="new-password" minlength="12" maxlength="72" required></label>
+       <small>{{t('memberPasswordRules')}}</small>
+      }
+      <button type="submit" class="btn primary auth-submit" [disabled]="busy">{{t(busy?'loading':authMode==='register'?'memberSubmitRegistration':authMode==='recover'?'memberResetPassword':'login')}}<gym-icon name="arrow" class="directional"/></button>
+      @if(authMode==='login'){
+       <button type="button" class="btn outline" [disabled]="busy" (click)="switchAuth('register')">{{t('memberCreateAccount')}}</button>
+       <small>{{t('memberForgotHint')}}</small>
+      }@else{
+       <button type="button" class="btn outline" [disabled]="busy" (click)="switchAuth('login')">{{t('memberBackToLogin')}}</button>
+      }
      </form>
     }@else{
-     <form class="login-form" ngNoForm (submit)="$event.preventDefault();verify()">
-      <span class="auth-tag"><gym-icon name="staff"/>{{t('verifyPhone')}}</span><h2>{{t('verifyPhone')}}</h2><p>{{t('verifyCopy')}}</p>
-      @if(authError){<div class="alert" role="alert"><gym-icon name="alert"/>{{t(authError)}}</div>}
-      <label>{{t('otpCode')}}<input dir="ltr" name="memberCode" [(ngModel)]="code" minlength="4" maxlength="10" pattern="[0-9٠-٩۰-۹]{4,10}" required autocomplete="one-time-code" inputmode="numeric"></label>
-      <label>{{t('displayMemberName')}}<input name="memberName" dir="auto" [(ngModel)]="name" maxlength="120" autocomplete="name" required></label><small>{{t('memberNameHint')}}</small>
-      <button type="submit" class="btn primary auth-submit" [disabled]="busy">{{t(busy?'loading':'verify')}}<gym-icon name="arrow" class="directional"/></button>
-      <div class="row-actions member-auth-actions"><button class="btn quiet" type="button" [disabled]="busy" (click)="changePhone()">{{t('changePhone')}}</button><button type="button" class="btn outline" [disabled]="busy" (click)="sendCode()">{{t('resend')}}</button></div>
-     </form>
+     <div class="login-form"><span class="auth-tag"><gym-icon name="members"/>{{t('memberPortal')}}</span><h2>{{t('memberEnrollmentClosed')}}</h2><p>{{t('memberEnrollmentClosedCopy')}}</p><a class="btn outline" href="#home">{{t('backHome')}}</a></div>
     }
    </section>
   </main>
@@ -33,14 +46,22 @@
    <section class="subscription-strip member-welcome"><div><span class="orbit-kicker"><i></i>{{t('memberPortal')}}</span><h1>{{t('memberHello')}} <bdi>{{member.name}}</bdi></h1><p dir="auto">{{member.gymName}}</p></div><div class="operator-banner-icon"><gym-icon name="memberships"/></div></section>
    @if(dataError){<div class="alert spread" role="alert"><span><gym-icon name="alert"/> {{t(dataError)}}</span><button type="button" class="btn outline sm" (click)="recheck()">{{t('retry')}}</button></div>}
    @if(!active){
-    <section class="panel member-state"><span class="stat-icon peach"><gym-icon name="clock"/></span><h2>{{t(member.linkStatus==='REJECTED'?'memberLinkRejected':'memberLinkWait')}}</h2><p>{{t(member.linkStatus==='REJECTED'?'memberLinkRejectedCopy':'memberLinkCopy')}}</p><button type="button" class="btn primary" [disabled]="busy" (click)="recheck()"><gym-icon name="refresh"/>{{t('checkStatus')}}</button></section>
+    <section class="panel member-state"><span class="stat-icon peach"><gym-icon name="clock"/></span><h2>{{t(member.linkStatus==='REJECTED'?'memberLinkRejected':'memberLinkWait')}}</h2><p>{{t(member.linkStatus==='REJECTED'?'memberLinkRejectedCopy':'memberLinkCopy')}}</p>@if(reviewCode){<div class="member-review-code"><strong>{{t('memberReviewCode')}}</strong><output dir="ltr">{{reviewCode}}</output><small>{{t('memberReviewCodeCopy')}}</small></div>}<button type="button" class="btn primary" [disabled]="busy" (click)="recheck()"><gym-icon name="refresh"/>{{t('checkStatus')}}</button></section>
    }@else{
     <nav class="segmented member-nav" [attr.aria-label]="t('memberPortal')">@for(nav of tabs;track nav){<button type="button" [attr.aria-current]="tab===nav?'page':null" [class.current]="tab===nav" (click)="switchTab(nav)">{{t(nav)}}</button>}</nav>
     @if(loading){<div class="loading-strip" role="status"><span class="visually-hidden">{{t('loading')}}</span></div>}
     @if(notice){<div class="platform-success" role="status"><gym-icon name="check"/>{{t(notice)}}</div>}
     @switch(tab){
      @case('memberNotifications'){@defer (on immediate){<orbit-member-notifications [lang]="lang"/>} @placeholder {<div class="panel empty" role="status">{{t('loading')}}</div>}}
+     @case('memberQrPass'){
+      <section class="panel member-personal-qr"><div class="panel-head"><div><h2>{{t('memberQrPass')}}</h2><p>{{t('memberQrPassCopy')}}</p></div></div>
+       @if(qr){<img [src]="qr" width="248" height="248" [alt]="t('memberQrAlt')"><p>{{t('memberQrBrief')}}</p>}
+       @if(qrExpires){<p role="status">{{t('memberQrExpired')}}</p>}
+       @if(qrError){<div class="alert" role="alert">{{t(qrError)}}</div>}
+       <button type="button" class="btn primary" [disabled]="qrBusy" (click)="refreshQr()"><gym-icon name="refresh"/>{{t(qrBusy?'loading':'memberQrRefresh')}}</button>
+      </section>}
      @case('memberMy'){
+      @if(membershipNotice;as status){<div class="alert spread" role="status"><span><gym-icon name="memberships"/> {{t(status)}}</span>@if(status==='memberExpiredPass'){<button type="button" class="btn outline sm" (click)="switchTab('memberPlans')">{{t('memberRenewNow')}}</button>}</div>}
       <section class="panel member-dashboard">
        <div class="panel-head"><div><h2>{{t('memberMy')}}</h2><p>{{t('memberLinked')}}</p></div><button type="button" class="btn outline" (click)="switchTab('memberPlans')">{{t('memberPlans')}} <gym-icon name="arrow" class="directional"/></button></div>
        @if(memberships.length){<div class="member-sub-grid">@for(m of memberships;track m.id){<article class="member-sub-card"><div class="card-header"><span class="stat-icon lemon"><gym-icon name="memberships"/></span><span class="status" [attr.data-state]="m.status">{{t(m.status)}}</span></div><h3 dir="auto">{{m.planName}}</h3><dl><div><dt>{{t('startDate')}}</dt><dd>{{date(m.startDate)}}</dd></div><div><dt>{{t('endDate')}}</dt><dd>{{date(m.endDate)}}</dd></div><div><dt>{{t('paid')}}</dt><dd>{{money(m.paid)}}</dd></div><div><dt>{{t('balance')}}</dt><dd>{{money(m.balance)}}</dd></div></dl></article>}</div>}

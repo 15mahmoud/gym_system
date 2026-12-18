@@ -44,6 +44,8 @@ class MemberSms {
             ? new VerifyProvider(mapper,account,token,service) : null;
     }
 
+    boolean available(boolean requesterLocal) { return local ? requesterLocal : provider!=null; }
+
     Started begin(Proof proof,String remote,boolean requesterLocal) {
         if(!local && provider==null) throw unavailable();
         if(local && !requesterLocal) throw unavailable();

@@ -48,8 +48,8 @@
       </section>
      }
      @case('opGyms'){
-      <section class="panel"><div class="toolbar"><label class="search-box"><gym-icon name="search"/><input [attr.aria-label]="t('search')" [placeholder]="t('search')" [(ngModel)]="gymSearch"></label></div>
-       @if(filteredGyms.length){<div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('opGyms')"><table><thead><tr><th>{{t('gym')}}</th><th>{{t('gymSlug')}}</th><th>{{t('subStatus')}}</th><th>{{t('trialEnds')}}</th><th>{{t('billedUntil')}}</th><th>{{t('actions')}}</th></tr></thead><tbody>@for(g of filteredGyms;track g.gymSlug){<tr><td><strong dir="auto">{{g.gymName}}</strong></td><td><bdi>{{g.gymSlug}}</bdi></td><td><span class="status" [attr.data-state]="g.status">{{t(g.status)}}</span></td><td>{{date(g.trialEndsOn)}}</td><td>{{date(g.paidThrough)}}</td><td><div class="row-actions"><button type="button" class="btn sm outline" (click)="startManual(g)">{{t('recordOffline')}}</button><button type="button" class="btn sm outline" [class.danger-text]="!g.suspended" (click)="changeGym(g)">{{t(g.suspended?'restoreAccess':'suspend')}}</button></div></td></tr>}</tbody></table></div>}
+      <section class="panel"><div class="toolbar"><label class="search-box"><gym-icon name="search"/><input [attr.aria-label]="t('search')" [placeholder]="t('search')" [(ngModel)]="gymSearch"></label><select [(ngModel)]="gymFilter" [attr.aria-label]="t('status')"><option value="current">{{t('active')}}</option><option value="archived">{{t('archived')}}</option><option value="all">{{t('all')}}</option></select></div>
+       @if(filteredGyms.length){<div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('opGyms')"><table><thead><tr><th>{{t('gym')}}</th><th>{{t('gymSlug')}}</th><th>{{t('subStatus')}}</th><th>{{t('trialEnds')}}</th><th>{{t('billedUntil')}}</th><th>{{t('actions')}}</th></tr></thead><tbody>@for(g of filteredGyms;track g.gymSlug){<tr><td><strong dir="auto">{{g.gymName}}</strong></td><td><bdi>{{g.gymSlug}}</bdi></td><td><span class="status" [attr.data-state]="g.status">{{t(g.archived?'ARCHIVED':g.status)}}</span></td><td>{{date(g.trialEndsOn)}}</td><td>{{date(g.paidThrough)}}</td><td><div class="row-actions"><button type="button" class="btn sm outline" (click)="renameGym(g)">{{t('edit')}}</button>@if(!g.archived){<button type="button" class="btn sm outline" (click)="startManual(g)">{{t('recordOffline')}}</button><button type="button" class="btn sm outline" [class.danger-text]="!g.suspended" (click)="changeGym(g)">{{t(g.suspended?'restoreAccess':'suspend')}}</button>}<button type="button" class="btn sm outline" [class.danger-text]="!g.archived" (click)="archiveGym(g)">{{t(g.archived?'operatorUnarchiveGym':'operatorArchiveGym')}}</button></div></td></tr>}</tbody></table></div>}
        @else{<div class="empty"><span><gym-icon name="empty"/></span><strong>{{t(gymSearch?'noResults':'noRecords')}}</strong></div>}
       </section>
      }
@@ -73,10 +73,12 @@
  </div>
  <dialog #modal (cancel)="$event.preventDefault(); !busy&&clearDialog()" aria-labelledby="platform-dialog-title">
   <form ngNoForm (submit)="$event.preventDefault(); save()">
-   <div class="modal-head"><h2 id="platform-dialog-title">{{t(gymDraft?'newGym':manual?'recordOffline':confirm?.title??(editingId?'planEdit':'addPlan'))}}</h2><button type="button" class="icon-btn" [attr.aria-label]="t('close')" [disabled]="busy" (click)="clearDialog()"><gym-icon name="close"/></button></div>
+   <div class="modal-head"><h2 id="platform-dialog-title">{{t(gymRename?'operatorRenameGym':gymArchive?(gymArchive.gym.archived?'operatorUnarchiveGym':'operatorArchiveGym'):gymDraft?'newGym':manual?'recordOffline':confirm?.title??(editingId?'planEdit':'addPlan'))}}</h2><button type="button" class="icon-btn" [attr.aria-label]="t('close')" [disabled]="busy" (click)="clearDialog()"><gym-icon name="close"/></button></div>
    <div class="modal-body">
     @if(dialogError){<div class="alert" role="alert"><gym-icon name="alert"/>{{t(dialogError)}}</div>}
     @if(confirm;as item){<p class="muted">{{t(item.description)}}</p>}
+    @if(gymRename;as x){<p class="muted">{{t('operatorRenameCopy')}}</p><label>{{t('gymName')}}<input name="renameGymName" dir="auto" [(ngModel)]="x.name" maxlength="100" required></label>}
+    @if(gymArchive;as x){<p class="member-review-explain">{{t(x.gym.archived?'operatorUnarchiveCopy':'operatorArchiveCopy')}}</p><strong dir="auto">{{x.gym.gymName}} · {{x.gym.gymSlug}}</strong><label>{{t('attendanceReason')}}<input name="gymArchiveReason" dir="auto" [(ngModel)]="x.reason" minlength="3" maxlength="200" required></label>}
     @if(gymDraft;as g){
      <p class="checkout-warning manual-warning"><gym-icon name="staff"/>{{t('createGymHelp')}}</p>
      <div class="form-grid">
@@ -90,7 +92,7 @@
     @if(manual;as x){
      <p class="checkout-warning manual-warning"><gym-icon name="staff"/>{{t('offlineHelp')}}</p>
      <div class="form-grid">
-       <label>{{t('gym')}}<select name="gymSlug" [attr.aria-label]="t('gym')" [(ngModel)]="x.gymSlug" (ngModelChange)="resetManualRequest()" required><option value="">{{t('choose')}}</option>@for(g of gyms;track g.gymSlug){<option [value]="g.gymSlug">{{g.gymName}} · {{g.gymSlug}}</option>}</select></label>
+       <label>{{t('gym')}}<select name="gymSlug" [attr.aria-label]="t('gym')" [(ngModel)]="x.gymSlug" (ngModelChange)="resetManualRequest()" required><option value="">{{t('choose')}}</option>@for(g of payableGyms;track g.gymSlug){<option [value]="g.gymSlug">{{g.gymName}} · {{g.gymSlug}}</option>}</select></label>
        <label>{{t('plan')}}<select name="manualPlan" [attr.aria-label]="t('plan')" [(ngModel)]="x.planId" (ngModelChange)="resetManualRequest()" required><option [ngValue]="null">{{t('choose')}}</option>@for(p of availablePlans;track p.id){<option [ngValue]="p.id">{{lang==='ar'?p.nameAr:p.nameEn}}</option>}</select></label>
        <label>{{t('period')}}<select name="manualPeriod" [attr.aria-label]="t('period')" [(ngModel)]="x.period" (ngModelChange)="resetManualRequest()"><option value="MONTHLY">{{t('MONTHLY')}}</option><option value="YEARLY">{{t('YEARLY')}}</option></select></label>
        <label>{{t('method')}}<select name="manualMethod" [attr.aria-label]="t('method')" [(ngModel)]="x.method" (ngModelChange)="resetManualRequest()"><option value="CASH">{{t('CASH')}}</option><option value="VODAFONE_CASH">{{t('VODAFONE_CASH')}}</option></select></label>
@@ -107,7 +109,7 @@
      </div>
     }
    </div>
-   <div class="modal-foot"><button type="button" class="btn outline" [disabled]="busy" (click)="clearDialog()">{{t('cancel')}}</button><button type="submit" class="btn primary" [disabled]="busy||!!manual&&(!manual.planId||!manual.gymSlug)">{{t(busy?'saving':confirm?'confirm':'save')}}</button></div>
+   <div class="modal-foot"><button type="button" class="btn outline" [disabled]="busy" (click)="clearDialog()">{{t('cancel')}}</button><button type="submit" class="btn primary" [disabled]="busy||!!manual&&(!manual.planId||!manual.gymSlug)">{{t(busy?'saving':(confirm||gymArchive)?'confirm':'save')}}</button></div>
   </form>
  </dialog>
 }

@@ -40,7 +40,7 @@ class GymAccounts {
 
     GymPrincipal authenticate(Login data) {
         Gym gym = db.bySlug(key(data.gymSlug()));
-        Staff account = gym == null ? null : db.staff(gym.id, key(data.username()));
+        Staff account = gym == null || gym.archived ? null : db.staff(gym.id, key(data.username()));
         if (data.password().getBytes(StandardCharsets.UTF_8).length > 72 ||
                 !encoder.matches(data.password(), account == null ? missingHash : account.passwordHash)
                 || account == null || !account.active) throw ApiProblem.auth();
@@ -73,7 +73,7 @@ class GymAccounts {
 
     GymPrincipal current(GymPrincipal old) {
         Gym gym = db.entityManager().find(Gym.class, old.gymId());
-        if (gym == null) return null;
+        if (gym == null || gym.archived) return null;
         Staff person;
         try { person = db.get(Staff.class, old.gymId(), old.staffId()); }
         catch (ApiProblem e) { return null; }

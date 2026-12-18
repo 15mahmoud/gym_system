@@ -104,6 +104,20 @@ class RenewalIntegrationTest {
         assertThatThrownBy(()->renewals.markContacted(disabled.gym,pending.membership)).isInstanceOf(ApiProblem.class);
     }
 
+    @Test void sleepingHostCatchesUpOnlyForCurrentMembersWhoOptIn() {
+        var a=fixture("reminder-catch-up",null,NOW.plusDays(2));
+        var sameGymOther=fixture("catchup-other",a.gym,NOW.plusDays(2));
+        var expired=fixture("catchup-expired",a.gym,NOW.minusDays(1));
+        for(var f:new Fixture[]{a,sameGymOther,expired})
+            renewals.preference(f.principal,new RenewalModels.Preference(true));
+        assertThat(renewals.inbox(a.principal)).isEmpty();
+        assertThat(renewals.refreshInbox(a.principal)).extracting(RenewalModels.Notice::kind)
+            .containsExactly("BEFORE_EXPIRY");
+        assertThat(renewals.refreshInbox(a.principal)).hasSize(1);
+        assertThat(renewals.inbox(sameGymOther.principal)).isEmpty();
+        assertThat(renewals.refreshInbox(expired.principal)).isEmpty();
+    }
+
     @Test void staffPhoneChangeInvalidatesPreviousPortalConsentAccess() {
         var a=fixture("renewal-phone-change",null,NOW.plusDays(3));
         renewals.preference(a.principal,new RenewalModels.Preference(true));

@@ -19,12 +19,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly=true)
 class PlatformBilling {
     private final GymStore store;
+    private final GymAccounts accounts;
     private final Clock clock;
     final boolean demo;
     private final boolean simulation;
-    PlatformBilling(GymStore store, Clock clock, @Value("${gym.demo}") boolean demo,
+    PlatformBilling(GymStore store, GymAccounts accounts, Clock clock, @Value("${gym.demo}") boolean demo,
                     @Value("${gym.payment.allow-simulation:false}") boolean allowSimulation) {
-        this.store=store; this.clock=clock; this.demo=demo; this.simulation=demo && allowSimulation;
+        this.store=store; this.accounts=accounts; this.clock=clock; this.demo=demo; this.simulation=demo && allowSimulation;
     }
 
     PaymentOptions options() { return new PaymentOptions(simulation, simulation ? List.of(Method.CARD, Method.WALLET, Method.BANK_TRANSFER) : List.of()); }
@@ -54,8 +55,9 @@ class PlatformBilling {
 
     BillingView billing(long gymId) {
         Gym gym=store.entityManager().find(Gym.class,gymId);
+        if (gym == null) throw ApiProblem.missing();
         var s=findSubscription(gymId);
-        Status status=status(s);
+        Status status=gym.archived ? Status.SUSPENDED : status(s);
         return new BillingView(status,s==null?null:s.planId,s==null||s.billingPeriod==null?null:Period.valueOf(s.billingPeriod),
             s==null?null:s.trialEndsOn,s==null?null:s.paidThrough,status==Status.SUSPENDED,canOperate(status),
             store.all(SaaSCharge.class,gymId).stream().map(c->paymentView(gym,c)).toList());
@@ -85,6 +87,7 @@ class PlatformBilling {
         if (ref!=null && ref.replaceAll("[^0-9]","").length()>10)
             throw ApiProblem.invalid("Use only a short receipt reference; never enter card or bank details.");
         Gym gym=store.lockGymForBilling(gymId);
+        if (gym.archived) throw ApiProblem.conflict("GYM_ARCHIVED","Restore this gym before recording a platform payment.");
         var em=store.entityManager();
         SaaSCharge existing=em.createQuery("from SaaSCharge where gymId=:gym and requestKey=:request",SaaSCharge.class)
             .setParameter("gym",gymId).setParameter("request",requestId).getResultStream().findFirst().orElse(null);
@@ -146,12 +149,46 @@ class PlatformBilling {
         return gymView(gym);
     }
     @Transactional
-    GymView suspend(String slug, boolean suspended) {
-        Gym gym=store.bySlug(slug);
-        if(gym==null) throw ApiProblem.missing();
-        store.lockGymForBilling(gym.id);
-        subscription(gym.id).suspended=suspended;
+    GymView suspend(PlatformPrincipal actor, String slug, boolean suspended) {
+        Gym gym=store.lockGymBySlug(slug);
+        var sub=subscription(gym.id);
+        if (sub.suspended != suspended) {
+            sub.suspended=suspended;
+            gymAudit(gym, actor, suspended ? "SUSPEND" : "UNSUSPEND", null);
+        }
         return gymView(gym);
+    }
+
+    @Transactional
+    GymView editGym(PlatformPrincipal actor, String slug, GymEdit input) {
+        Gym gym=store.lockGymBySlug(slug);
+        String name=input.name().strip();
+        if (!gym.name.equals(name)) {
+            gym.name=name;
+            gymAudit(gym, actor, "EDIT", null);
+        }
+        return gymView(gym);
+    }
+
+    @Transactional
+    GymView archiveGym(PlatformPrincipal actor, String slug, boolean archive, GymArchive input) {
+        Gym gym=store.lockGymBySlug(slug);
+        if (gym.archived != archive) {
+            gym.archived=archive;
+            gymAudit(gym, actor, archive ? "ARCHIVE" : "UNARCHIVE", input.reason().strip());
+        }
+        return gymView(gym);
+    }
+
+    @Transactional
+    GymView createGym(PlatformPrincipal actor, GymModels.Register input) {
+        Gym gym=store.lockGymBySlug(accounts.createGymByOperator(input).gymSlug());
+        gymAudit(gym, actor, "CREATE", null);
+        return gymView(gym);
+    }
+
+    private void gymAudit(Gym gym, PlatformPrincipal actor, String action, String reason) {
+        store.appendPlatformGymAudit(gym.id,actor.username(),action,clock.instant(),reason);
     }
     Dashboard dashboard() {
         var counts=gyms().stream().collect(Collectors.groupingBy(GymView::status,Collectors.counting()));
@@ -185,9 +222,9 @@ class PlatformBilling {
     private static boolean canOperate(Status s) { return s!=Status.SUSPENDED && s!=Status.EXPIRED; }
     private GymView gymView(Gym gym) {
         var s=findSubscription(gym.id);
-        Status status=status(s);
+        Status status=gym.archived ? Status.SUSPENDED : status(s);
         return new GymView(gym.slug,gym.name,status,s==null?null:s.planId,s==null?null:s.trialEndsOn,s==null?null:s.paidThrough,
-            status==Status.SUSPENDED,canOperate(status));
+            s!=null&&s.suspended,canOperate(status),gym.archived);
     }
     private static PlanView planView(SaaSPlan p) {
         return new PlanView(p.id,p.nameAr,p.nameEn,p.descriptionAr,p.descriptionEn,p.monthlyPrice,p.annualPrice,p.active);

@@ -31,19 +31,40 @@ class GymOperations {
     }
 
     @Transactional
-    MemberView editMember(long gym, long id, MemberInput data) {
+    MemberView editMember(GymPrincipal actor, long id, MemberInput data) {
+        long gym = actor.gymId();
         db.lockGym(gym);
         Member m = db.get(Member.class, gym, id);
         setMember(gym, m, data);
+        memberAudit(actor, m.id, "EDIT");
         return view(m);
     }
 
     @Transactional
-    MemberView archiveMember(long gym, long id, boolean archived) {
+    MemberView archiveMember(GymPrincipal actor, long id, boolean archived) {
+        long gym = actor.gymId();
         db.lockGym(gym);
         Member m = db.get(Member.class, gym, id);
+        if (m.archived == archived) return view(m);
         m.archived = archived;
+        if (archived) {
+            revokeVisitCode(gym, m.id);
+            db.entityManager().createQuery("""
+                update MemberPortalAccount set sessionVersion=sessionVersion+1,recoveryTokenHash=null,recoveryExpiresAt=null
+                where gymId=:gym and (memberId=:member or proposedMemberId=:member)
+                """).setParameter("gym",gym).setParameter("member",m.id).executeUpdate();
+        }
+        memberAudit(actor, m.id, archived ? "ARCHIVE" : "RESTORE");
         return view(m);
+    }
+
+    private void memberAudit(GymPrincipal actor, long member, String action) {
+        db.appendMemberAudit(actor.gymId(),member,actor.staffId(),action,clock.instant());
+    }
+
+    private void revokeVisitCode(long gym, long member) {
+        db.entityManager().createQuery("update AttendanceCode set expiresAt=:now where gymId=:gym and memberId=:member")
+            .setParameter("now", clock.instant()).setParameter("gym", gym).setParameter("member", member).executeUpdate();
     }
 
     private void setMember(long gym, Member m, MemberInput d) {
@@ -56,8 +77,10 @@ class GymOperations {
             .anyMatch(s -> !Objects.equals(m.id, s.id));
         if (duplicate) throw ApiProblem.conflict("MEMBER_PHONE_EXISTS", "A member already has this phone number.");
         if (m.id!=null && !Objects.equals(MemberPortal.normalizedOrNull(m.phone),MemberPortal.normalizedOrNull(d.phone()))) {
+            revokeVisitCode(gym, m.id);
             db.entityManager().createQuery("""
-                update MemberPortalAccount set memberId=null, proposedMemberId=null, status='REJECTED'
+                update MemberPortalAccount set memberId=null, proposedMemberId=null, status='REJECTED',
+                    sessionVersion=sessionVersion+1,recoveryTokenHash=null,recoveryExpiresAt=null
                 where gymId=:gym and memberId=:member
                 """).setParameter("gym",gym).setParameter("member",m.id).executeUpdate();
         }
@@ -176,24 +199,71 @@ class GymOperations {
     List<CheckInView> checkIns(long gym) { return views(CheckIn.class, gym, GymOperations::view); }
 
     @Transactional
-    CheckInView checkIn(long gym, long id) {
+    CheckInView checkIn(GymPrincipal actor, long id, String method) {
+        long gym = actor.gymId();
         db.lockGym(gym);
         var m = activeMember(gym, id);
         LocalDate today = today();
-        long eligible = db.entityManager().createQuery("""
-            select count(s) from Membership s where s.gymId = :gym and s.memberId = :member and s.cancelled = false
-              and s.frozenOn is null and s.startDate <= :today and s.endDate >= :today
-            """, Long.class).setParameter("gym", gym).setParameter("member", m.id).setParameter("today", today).getSingleResult();
-        if (eligible == 0) throw ApiProblem.conflict("NO_ACTIVE_MEMBERSHIP", "This member has no active membership today.");
+        requireCoverage(gym, m.id, today, "This member has no active membership today.");
         long sameDay = db.entityManager().createQuery("""
-            select count(c) from CheckIn c where c.gymId = :gym and c.memberId = :member and c.visitDay = :today
+            select count(c) from CheckIn c where c.gymId = :gym and c.memberId = :member and c.visitDay = :today and c.voidedAt is null
             """, Long.class).setParameter("gym", gym).setParameter("member", m.id).setParameter("today", today).getSingleResult();
         if (sameDay != 0) throw ApiProblem.conflict("ALREADY_CHECKED_IN", "This member has already checked in today.");
         CheckIn c = new CheckIn();
         c.memberId = m.id;
         c.visitDay = today;
         c.checkedInAt = OffsetDateTime.now(clock);
+        c.recordedById = actor.staffId();
+        c.method = method;
         return view(db.add(c, gym));
+    }
+
+    @Transactional
+    CheckInView voidCheckIn(GymPrincipal actor, long id, Correction correction) {
+        long gym = actor.gymId();
+        db.lockGym(gym);
+        CheckIn c = db.get(CheckIn.class, gym, id);
+        if (c.voidedAt == null) {
+            c.voidedAt = OffsetDateTime.now(clock);
+            c.voidedById = actor.staffId();
+            c.correctionReason = correction.reason().strip();
+        }
+        return view(c);
+    }
+
+    void requireCoverage(long gym, long member, LocalDate date, String message) {
+        long eligible = db.entityManager().createQuery("""
+            select count(s) from Membership s where s.gymId = :gym and s.memberId = :member and s.cancelled = false
+              and s.frozenOn is null and s.startDate <= :date and s.endDate >= :date
+            """, Long.class).setParameter("gym", gym).setParameter("member", member).setParameter("date", date).getSingleResult();
+        if (eligible == 0) throw ApiProblem.conflict("NO_ACTIVE_MEMBERSHIP", message);
+    }
+
+    GymSettings settings(long gym) {
+        var row = db.entityManager().find(Gym.class, gym);
+        if (row == null) throw ApiProblem.missing();
+        return new GymSettings(row.bookingsEnabled);
+    }
+
+    @Transactional
+    GymSettings settings(long gym, GymSettings input) {
+        db.lockGym(gym);
+        var row = db.entityManager().find(Gym.class, gym);
+        if (row.bookingsEnabled && !input.bookingsEnabled()) {
+            long pending = db.entityManager().createQuery("""
+                select count(b) from Booking b, GymClass c where b.gymId=:gym and c.gymId=:gym
+                    and c.id=b.classId and c.cancelled=false and c.startsAt>:now
+                """, Long.class).setParameter("gym", gym).setParameter("now", LocalDateTime.now(clock)).getSingleResult();
+            if (pending > 0) throw ApiProblem.conflict("BOOKINGS_OUTSTANDING",
+                "Resolve upcoming class bookings before disabling the bookings feature.");
+        }
+        row.bookingsEnabled = input.bookingsEnabled();
+        return new GymSettings(row.bookingsEnabled);
+    }
+
+    private void requireBookings(long gym) {
+        if (!settings(gym).bookingsEnabled())
+            throw ApiProblem.conflict("BOOKINGS_DISABLED", "Class bookings are disabled for this gym.");
     }
 
     List<ExpenseView> expenses(long gym) { return views(Expense.class, gym, GymOperations::view); }
@@ -212,6 +282,7 @@ class GymOperations {
     }
 
     List<ClassView> classes(long gym) {
+        if (!settings(gym).bookingsEnabled()) return List.of();
         var counts = db.all(Booking.class, gym).stream().collect(Collectors.groupingBy(b -> b.classId, Collectors.counting()));
         return db.all(GymClass.class, gym).stream().sorted(Comparator.comparing(c -> c.startsAt))
             .map(c -> view(c, counts.getOrDefault(c.id, 0L))).toList();
@@ -220,6 +291,7 @@ class GymOperations {
     @Transactional
     ClassView saveClass(long gym, Long id, ClassInput d) {
         db.lockGym(gym);
+        requireBookings(gym);
         GymClass c = id == null ? new GymClass() : db.get(GymClass.class, gym, id);
         if (c.cancelled) throw closed();
         if (c.startsAt != null && !c.startsAt.isAfter(LocalDateTime.now(clock))) throw closed();
@@ -252,9 +324,11 @@ class GymOperations {
     @Transactional
     BookingView book(long gym, long classId, long memberId) {
         db.lockGym(gym);
+        requireBookings(gym);
         GymClass c = db.get(GymClass.class, gym, classId);
         Member m = activeMember(gym, memberId);
         if (c.cancelled || !c.startsAt.isAfter(LocalDateTime.now(clock))) throw closed();
+        requireCoverage(gym, memberId, c.startsAt.toLocalDate(), "A valid membership is required on the class date.");
         var existing = bookingsFor(gym, classId);
         if (existing.stream().anyMatch(b -> b.memberId.equals(m.id)))
             throw ApiProblem.conflict("ALREADY_BOOKED", "This member already has a booking.");
@@ -286,7 +360,7 @@ class GymOperations {
         LocalDate today = today();
         var expiring = active.stream().filter(s -> !s.endDate.isAfter(today.plusDays(7)))
             .sorted(Comparator.comparing(s -> s.endDate)).map(this::view).toList();
-        long visits = db.entityManager().createQuery("select count(c) from CheckIn c where c.gymId = :gym and c.visitDay = :today", Long.class)
+        long visits = db.entityManager().createQuery("select count(c) from CheckIn c where c.gymId = :gym and c.visitDay = :today and c.voidedAt is null", Long.class)
             .setParameter("gym", gym).setParameter("today", today).getSingleResult();
         if (!owner) return new DashboardView(people.size(), active.size(), visits, null, null, expiring, List.of());
         LocalDate monthStart = today.withDayOfMonth(1);
@@ -338,7 +412,7 @@ class GymOperations {
     private static MemberView view(Member m) { return new MemberView(m.id, m.name, m.phone, m.email, m.notes, m.archived); }
     private static PlanView view(Plan p) { return new PlanView(p.id, p.name, p.durationDays, p.price, p.active); }
     private static PaymentView view(Payment p) { return new PaymentView(p.id, p.membershipId, p.memberId, p.amount, p.method, p.notes, p.paidAt); }
-    private static CheckInView view(CheckIn c) { return new CheckInView(c.id, c.memberId, c.checkedInAt); }
+    private static CheckInView view(CheckIn c) { return new CheckInView(c.id, c.memberId, c.checkedInAt, c.method, c.voidedAt, c.correctionReason); }
     private static ExpenseView view(Expense e) { return new ExpenseView(e.id, e.title, e.category, e.amount, e.expenseDate, e.notes); }
     private static ClassView view(GymClass c, long booked) { return new ClassView(c.id, c.name, c.trainer, c.startsAt, c.capacity, booked, c.cancelled); }
     private static BookingView view(Booking b) { return new BookingView(b.id, b.memberId); }

@@ -1,0 +1,24 @@
+<dialog #modal aria-labelledby="member-recovery-title" (close)="reset()" (cancel)="$event.preventDefault();close()">
+ <div class="modal-head"><h2 id="member-recovery-title">{{t('staffResetMember')}}</h2><button class="icon-btn" type="button" [attr.aria-label]="t('close')" [disabled]="busy" (click)="close()"><gym-icon name="close"/></button></div>
+ @if(member;as selected){
+  <form ngNoForm (submit)="$event.preventDefault();issue()">
+   <div class="modal-body">
+    <strong dir="auto">{{selected.name}} · #{{selected.id}}</strong>
+    @if(error){<div class="alert" role="alert"><gym-icon name="alert"/> {{t(error)}}</div>}
+    @if(link){
+     <p>{{t('staffRecoveryPrivate')}}</p>
+     @if(expiresInSeconds){<p class="muted">{{t('staffRecoveryExpiry')}} {{(expiresInSeconds/60)|number:'1.0-0'}} {{t('staffRecoveryMinutes')}}</p>}
+     <label>{{t('staffRecoveryLink')}}<input #linkField [value]="link" readonly dir="ltr" (focus)="linkField.select()"></label>
+     @if(feedback){<p class="muted" role="status">{{t(feedback)}}</p>}
+    }@else{
+     <p>{{t('staffResetMemberCopy')}}</p>
+     <label class="member-attestation"><input type="checkbox" name="identity" [(ngModel)]="attested" [disabled]="busy" required><span>{{t('confirmMemberIdentity')}}</span></label>
+    }
+   </div>
+   <div class="modal-foot"><button type="button" class="btn outline" [disabled]="busy" (click)="close()">{{t('close')}}</button>
+    @if(link){<button class="btn primary" type="button" (click)="copy()">{{t('copyLink')}}</button>}
+    @else{<button class="btn primary" type="submit" [disabled]="busy||!attested">{{t(busy?'saving':'staffCreateRecovery')}}</button>}
+   </div>
+  </form>
+ }
+</dialog>

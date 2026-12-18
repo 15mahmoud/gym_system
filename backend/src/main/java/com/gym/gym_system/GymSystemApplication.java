@@ -20,6 +20,7 @@ public class GymSystemApplication {
         return PersistenceManagedTypes.of(Gym.class.getName(), Staff.class.getName(), Member.class.getName(),
             Plan.class.getName(), Membership.class.getName(), Payment.class.getName(), CheckIn.class.getName(),
             Expense.class.getName(), GymClass.class.getName(), Booking.class.getName(), GymRecord.class.getName(),
+            AttendanceCode.class.getName(), GymMemberAudit.class.getName(), PlatformGymAudit.class.getName(),
             SaaSSubscription.class.getName(), SaaSPlan.class.getName(), SaaSCharge.class.getName(),
             MemberPortalAccount.class.getName(), MemberPurchaseRequest.class.getName(),
             RenewalSettings.class.getName(), RenewalPreference.class.getName(), RenewalFollowUp.class.getName(), RenewalNotification.class.getName());

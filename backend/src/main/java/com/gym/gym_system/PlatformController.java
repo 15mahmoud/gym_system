@@ -11,8 +11,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/platform")
 class PlatformController {
     private final PlatformBilling billing;
-    private final GymAccounts accounts;
-    PlatformController(PlatformBilling billing,GymAccounts accounts) { this.billing=billing; this.accounts=accounts; }
+    PlatformController(PlatformBilling billing) { this.billing=billing; }
     @GetMapping("/plans") List<PlanView> plans() { return billing.plans(false); }
     @GetMapping("/payment-options") PaymentOptions options() { return billing.options(); }
     @GetMapping("/billing") BillingView billing(@AuthenticationPrincipal GymPrincipal principal) {
@@ -25,11 +24,22 @@ class PlatformController {
     @GetMapping("/admin/dashboard") Dashboard dashboard() { return billing.dashboard(); }
     @GetMapping("/admin/gyms") List<GymView> gyms() { return billing.gyms(); }
     @PostMapping("/admin/gyms") @ResponseStatus(HttpStatus.CREATED)
-    GymView createGym(@RequestBody @Valid GymModels.Register in) {
-        return billing.gym(accounts.createGymByOperator(in).gymSlug());
+    GymView createGym(@AuthenticationPrincipal PlatformPrincipal actor, @RequestBody @Valid GymModels.Register in) {
+        return billing.createGym(actor, in);
     }
     @PostMapping("/admin/gyms/{slug}/{action:suspend|restore}")
-    GymView suspend(@PathVariable String slug,@PathVariable String action) { return billing.suspend(slug,action.equals("suspend")); }
+    GymView suspend(@AuthenticationPrincipal PlatformPrincipal actor,@PathVariable String slug,@PathVariable String action) {
+        return billing.suspend(actor,slug,action.equals("suspend"));
+    }
+    @PutMapping("/admin/gyms/{slug}")
+    GymView editGym(@AuthenticationPrincipal PlatformPrincipal actor,@PathVariable String slug,@RequestBody @Valid GymEdit input) {
+        return billing.editGym(actor,slug,input);
+    }
+    @PostMapping("/admin/gyms/{slug}/{action:archive|unarchive}")
+    GymView archiveGym(@AuthenticationPrincipal PlatformPrincipal actor,@PathVariable String slug,@PathVariable String action,
+                       @RequestBody @Valid GymArchive input) {
+        return billing.archiveGym(actor,slug,action.equals("archive"),input);
+    }
     @GetMapping("/admin/plans") List<PlanView> allPlans() { return billing.plans(true); }
     @PostMapping("/admin/plans") @ResponseStatus(HttpStatus.CREATED)
     PlanView createPlan(@RequestBody @Valid PlanInput in) { return billing.savePlan(null,in); }

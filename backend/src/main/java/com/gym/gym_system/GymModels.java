@@ -27,7 +27,11 @@ final class GymModels {
         @NotNull PaymentMethod method, @Size(max=1200) String notes) {}
     record PaymentView(Long id, Long membershipId, Long memberId, BigDecimal amount, PaymentMethod method, String notes, OffsetDateTime paidAt) {}
     record MemberReference(@NotNull @Positive Long memberId) {}
-    record CheckInView(Long id, Long memberId, OffsetDateTime checkedInAt) {}
+    record CheckInView(Long id, Long memberId, OffsetDateTime checkedInAt, String method, OffsetDateTime voidedAt, String correctionReason) {}
+    record GymSettings(@NotNull Boolean bookingsEnabled) {}
+    record VisitCode(String token, Instant expiresAt) {}
+    record VisitScan(@NotBlank @Pattern(regexp="[A-Za-z0-9_-]{43}") String token) {}
+    record Correction(@NotBlank @Size(max=300) String reason) {}
     record ExpenseInput(@NotBlank @Size(max=120) String title, @NotBlank @Size(max=60) String category,
         @NotNull @DecimalMin("0.01") @Digits(integer=12,fraction=2) BigDecimal amount, @NotNull LocalDate date, @Size(max=1200) String notes) {}
     record ExpenseView(Long id, String title, String category, BigDecimal amount, LocalDate date, String notes) {}

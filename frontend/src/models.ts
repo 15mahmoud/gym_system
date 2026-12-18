@@ -4,7 +4,7 @@ export interface Plan {id: number; name: string; durationDays: number; price: nu
 export type Status = 'ACTIVE'|'UPCOMING'|'EXPIRED'|'FROZEN'|'CANCELLED';
 export interface Membership {id:number; memberId:number; planId:number; startDate:string; endDate:string; status:Status; price:number; paid:number; balance:number}
 export interface Payment {id:number; membershipId:number; memberId:number; amount:number; method:'CASH'|'CARD'|'TRANSFER'|'VODAFONE_CASH'; notes:string; paidAt:string}
-export interface CheckIn {id:number; memberId:number; checkedInAt:string}
+export interface CheckIn {id:number; memberId:number; checkedInAt:string; voidedAt?:string|null; correctionReason?:string|null; method?:'MANUAL'|'QR'}
 export interface Expense {id:number; title:string; category:string; amount:number; date:string; notes:string}
 export interface GymClass {id:number; name:string; trainer:string; startsAt:string; capacity:number; booked:number; cancelled:boolean}
 export interface Booking {id:number; memberId:number}
@@ -14,4 +14,4 @@ export type View = 'overview'|'members'|'memberships'|'plans'|'checkins'|'financ
 export type Val = string | number | boolean | null;
 export type Form = Record<string,Val>;
 export interface Choice {value:Val; label:string}
-export interface Field {key:string; label:string; type?:string; options?:Choice[]; required?:boolean; min?:number|string; max?:number|string; maxLength?:number; step?:string; wide?:boolean; placeholder?:string}
+export interface Field {key:string; label:string; type?:string; options?:Choice[]; required?:boolean; min?:number|string; max?:number|string; maxLength?:number; minLength?:number; step?:string; wide?:boolean; placeholder?:string}

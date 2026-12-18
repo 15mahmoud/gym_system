@@ -229,6 +229,8 @@ class SecurityBoundary extends OncePerRequestFilter {
         if (!production) return local(req);
         var host = originalHost(req);
         if (host.isEmpty() || (Collections.list(req.getHeaders("Host")).size() != 1)) return false;
+        if (path.equals("/healthz") && "healthcheck.railway.app".equals(host))
+            return "GET".equals(req.getMethod());
         if (host.equals(publicHost)) return !operatorRoute(path);
         if (!operatorDisabled && host.equals(operatorHost)) {
             return !under(path, "/api") || operatorRoute(path) || path.equals("/api/auth/csrf");
@@ -243,13 +245,20 @@ class SecurityBoundary extends OncePerRequestFilter {
         res.setHeader("X-Content-Type-Options", "nosniff");
         res.setHeader("X-Frame-Options", "DENY");
         res.setHeader("Referrer-Policy", "no-referrer");
-        res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+        // The staff scanner is part of the same-origin SPA. Only the public HTML
+        // document can request camera permission; APIs and the private host cannot.
+        boolean allowedRequest = allowed(req, path);
+        boolean camera = allowedRequest && "GET".equals(req.getMethod())
+            && (path.equals("/") || path.equals("/index.html"))
+            && (!production || publicHost.equals(originalHost(req)));
+        res.setHeader("Permissions-Policy", camera ? "camera=(self), microphone=(), geolocation=()"
+            : "camera=(), microphone=(), geolocation=()");
         if (production) res.setHeader("Strict-Transport-Security", "max-age=31536000");
-        if (under(path, "/api")) {
+        if (under(path, "/api") || path.equals("/healthz")) {
             res.setHeader("Cache-Control", "no-store, max-age=0");
             res.setHeader("Pragma", "no-cache");
         }
-        if (!allowed(req, path)) {
+        if (!allowedRequest) {
             res.setHeader("Cache-Control", "no-store");
             GymSecurity.error(json, res, 404, "NOT_FOUND", "Not found.");
             return;

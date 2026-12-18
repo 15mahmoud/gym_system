@@ -67,6 +67,33 @@ class SecurityBoundaryTest {
         assertThat(boundary.allowed(request("gyms.example.com","/api/member/me"),"/api/member/me")).isTrue();
     }
 
+    @Test void railwayHealthHostCanOnlyReadReadiness() {
+        var boundary = prod();
+        assertThat(boundary.allowed(request("healthcheck.railway.app","/healthz"),"/healthz")).isTrue();
+        assertThat(boundary.allowed(request("gyms.example.com","/healthz"),"/healthz")).isTrue();
+        assertThat(boundary.allowed(request("healthcheck.railway.app","/"),"/")).isFalse();
+        assertThat(boundary.allowed(request("healthcheck.railway.app",SecurityBoundary.ENTRY),SecurityBoundary.ENTRY)).isFalse();
+        var write = request("healthcheck.railway.app","/healthz");
+        write.setMethod("POST");
+        assertThat(boundary.allowed(write,"/healthz")).isFalse();
+    }
+
+    @Test void cameraIsAllowedOnlyForThePublicApplicationDocument() throws Exception {
+        var boundary = prod();
+        var publicPage = new MockHttpServletResponse();
+        boundary.doFilter(request("gyms.example.com","/"), publicPage, (req,res)->{});
+        assertThat(publicPage.getHeader("Permissions-Policy")).isEqualTo("camera=(self), microphone=(), geolocation=()");
+        for (var endpoint : java.util.List.of(
+                request("ops.example.com","/"),
+                request("gyms.example.com","/api/check-ins"),
+                request("gyms.example.com","/assets/scanner.js"),
+                request("unknown.example.com","/"))) {
+            var response = new MockHttpServletResponse();
+            boundary.doFilter(endpoint, response, (req,res)->{});
+            assertThat(response.getHeader("Permissions-Policy")).isEqualTo("camera=(), microphone=(), geolocation=()");
+        }
+    }
+
     @Test void previewClosesOperatorHostAndRoutesWhileKeepingPublicPage() {
         var preview = new SecurityBoundary(prodEnv().withProperty("gym.security.operator-disabled","true"), json);
         assertThat(preview.allowed(request("gyms.example.com","/"),"/")).isTrue();

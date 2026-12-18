@@ -28,12 +28,12 @@ class GymController {
     }
     @PutMapping("/members/{id}")
     MemberView editMember(@AuthenticationPrincipal GymPrincipal actor, @PathVariable long id, @Valid @RequestBody MemberInput data) {
-        return ops.editMember(actor.gymId(), id, data);
+        return ops.editMember(actor, id, data);
     }
     @PostMapping("/members/{id}/archive")
-    MemberView archive(@AuthenticationPrincipal GymPrincipal actor, @PathVariable long id) { return ops.archiveMember(actor.gymId(), id, true); }
+    MemberView archive(@AuthenticationPrincipal GymPrincipal actor, @PathVariable long id) { return ops.archiveMember(actor, id, true); }
     @PostMapping("/members/{id}/restore")
-    MemberView restore(@AuthenticationPrincipal GymPrincipal actor, @PathVariable long id) { return ops.archiveMember(actor.gymId(), id, false); }
+    MemberView restore(@AuthenticationPrincipal GymPrincipal actor, @PathVariable long id) { return ops.archiveMember(actor, id, false); }
 
     @GetMapping("/plans")
     List<PlanView> plans(@AuthenticationPrincipal GymPrincipal actor) { return ops.plans(actor.gymId()); }
@@ -62,7 +62,19 @@ class GymController {
     List<CheckInView> checkIns(@AuthenticationPrincipal GymPrincipal actor) { return ops.checkIns(actor.gymId()); }
     @PostMapping("/check-ins") @ResponseStatus(HttpStatus.CREATED)
     CheckInView checkIn(@AuthenticationPrincipal GymPrincipal actor, @Valid @RequestBody MemberReference data) {
-        return ops.checkIn(actor.gymId(), data.memberId());
+        return ops.checkIn(actor, data.memberId(),"MANUAL");
+    }
+
+    @PostMapping("/check-ins/{id}/void")
+    CheckInView voidCheckIn(@AuthenticationPrincipal GymPrincipal actor, @PathVariable long id, @Valid @RequestBody Correction correction) {
+        return ops.voidCheckIn(actor, id, correction);
+    }
+
+    @GetMapping("/gym-settings")
+    GymSettings settings(@AuthenticationPrincipal GymPrincipal actor) { return ops.settings(actor.gymId()); }
+    @PutMapping("/gym-settings")
+    GymSettings settings(@AuthenticationPrincipal GymPrincipal actor, @Valid @RequestBody GymSettings input) {
+        return ops.settings(actor.gymId(), input);
     }
 
     @GetMapping("/expenses")

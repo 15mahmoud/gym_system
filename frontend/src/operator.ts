@@ -28,11 +28,15 @@ export class OperatorConsole {
  tabs:{id:OpPage;icon:string;subtitle:string}[]=[{id:'opOverview',icon:'overview',subtitle:'opsDashboardLead'},{id:'opGyms',icon:'members',subtitle:'opsGymsLead'},{id:'opPlans',icon:'plans',subtitle:'opsPlansLead'},{id:'opTransfers',icon:'finance',subtitle:'opsTransfersLead'}];
  get sub(){return this.tabs.find(x=>x.id===this.page)?.subtitle??'opsDashboardLead';}
  stats:OperatorStats|null=null; gyms:PlatformGym[]=[]; plans:PlatformPlan[]=[]; payments:PlatformPayment[]=[];
- gymSearch=''; transferFilter='pending';
- get filteredGyms(){const q=this.gymSearch.trim().toLowerCase();return this.gyms.filter(x=>x.gymName.toLowerCase().includes(q)||x.gymSlug.toLowerCase().includes(q));}
+ gymSearch=''; gymFilter:'current'|'archived'|'all'='current'; transferFilter='pending';
+ get filteredGyms(){const q=this.gymSearch.trim().toLowerCase();return this.gyms.filter(x=>(this.gymFilter==='all'||!!x.archived===(this.gymFilter==='archived'))&&(x.gymName.toLowerCase().includes(q)||x.gymSlug.toLowerCase().includes(q)));}
  get pending(){return this.payments.filter(p=>p.status==='PENDING'&&p.method==='BANK_TRANSFER');}
  get visiblePayments(){return this.transferFilter==='pending'?this.pending:this.payments;}
  manual:Manual|null=null; gymDraft:GymDraft|null=null;
+ gymRename:{slug:string;name:string}|null=null;
+ gymArchive:{gym:PlatformGym;reason:string}|null=null;
+ get payableGyms(){return this.gyms.filter(g=>!g.archived);}
+
  get availablePlans(){return this.plans.filter(p=>p.active);}
  get manualAmount(){const selection=this.plans.find(p=>p.id===this.manual?.planId);return selection?(this.manual?.period==='YEARLY'?selection.yearlyPrice:selection.monthlyPrice):null;}
  draft:PlanDraft|null=null; editingId:number|null=null; confirm:ConfirmDialog|null=null;
@@ -72,12 +76,19 @@ export class OperatorConsole {
  }
  switchPage(page:OpPage){this.page=page;this.menuOpen=false;}
  openDialog(){this.dialogError='';this.render();requestAnimationFrame(()=>this.modal?.nativeElement.showModal());}
- clearDialog(){this.modal?.nativeElement.close();this.confirm=null;this.draft=null;this.manual=null;this.gymDraft=null;this.dialogError='';this.render();}
+ clearDialog(){this.modal?.nativeElement.close();this.confirm=null;this.draft=null;this.manual=null;this.gymDraft=null;this.gymRename=null;this.gymArchive=null;this.dialogError='';this.render();}
  edit(p?:PlatformPlan){
   this.gymDraft=null;this.manual=null;this.editingId=p?.id??null;this.draft=p?{nameAr:p.nameAr,nameEn:p.nameEn,descriptionAr:p.descriptionAr,descriptionEn:p.descriptionEn,monthlyPrice:p.monthlyPrice,yearlyPrice:p.yearlyPrice,active:p.active}:{nameAr:'',nameEn:'',descriptionAr:'',descriptionEn:'',monthlyPrice:0,yearlyPrice:0,active:true};
   this.confirm=null;this.openDialog();
  }
+ renameGym(gym:PlatformGym){
+  this.gymRename={slug:gym.gymSlug,name:gym.gymName};this.openDialog();
+ }
+ archiveGym(gym:PlatformGym){
+  this.gymArchive={gym,reason:''};this.openDialog();
+ }
  changeGym(gym:PlatformGym){
+  if(gym.archived)return;
   this.gymDraft=null;this.manual=null;const action=gym.suspended?'restore':'suspend';this.draft=null;
   this.confirm={title:gym.suspended?'restoreAccess':'suspend',description:gym.suspended?'restoreCopy':'suspendCopy',run:()=>this.api.post('/platform/admin/gyms/'+encodeURIComponent(gym.gymSlug)+'/'+action)};
   this.openDialog();
@@ -88,6 +99,7 @@ export class OperatorConsole {
   this.openDialog();
  }
  startManual(gym?:PlatformGym){
+  if(gym?.archived)return;
   this.gymDraft=null;this.draft=null;this.confirm=null;
   this.manual={gymSlug:gym?.gymSlug??'',planId:this.availablePlans[0]?.id??null,period:'MONTHLY',method:'CASH',reference:'',requestId:crypto.randomUUID()};
   this.openDialog();
@@ -103,7 +115,12 @@ export class OperatorConsole {
    if(this.busy)return;this.busy=true;this.dialogError='';this.render();
    try{
     await this.api.csrf();
-    if(this.gymDraft){
+    if(this.gymRename){
+     await this.api.put('/platform/admin/gyms/'+encodeURIComponent(this.gymRename.slug),{name:this.gymRename.name.trim()});
+    }else if(this.gymArchive){
+     const {gym,reason}=this.gymArchive;
+     await this.api.post('/platform/admin/gyms/'+encodeURIComponent(gym.gymSlug)+'/'+(gym.archived?'unarchive':'archive'),{reason:reason.trim()});
+    }else if(this.gymDraft){
      const x=this.gymDraft;
      await this.api.post('/platform/admin/gyms',{gymName:x.gymName.trim(),gymSlug:x.gymSlug.trim().toLowerCase(),username:x.username.trim(),displayName:x.displayName.trim(),password:x.password});
     }else if(this.draft){

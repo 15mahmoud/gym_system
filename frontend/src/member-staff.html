@@ -41,9 +41,9 @@
     @if(selectedPayment;as p){<div class="platform-total"><strong dir="auto">{{p.memberName}} · {{p.planName}}</strong><strong>{{money(p.amount)}}</strong></div>}
     @if(selectedLink;as x){<div class="platform-total"><strong dir="auto">{{x.name}}</strong><strong><bdi>{{x.phone}}</bdi> · {{x.memberId?'#'+x.memberId:'—'}}</strong></div>}
     <p class="member-review-explain">{{t(a.action==='reject'?'staffRejectCopy':a.kind==='links'?'verifyInPerson':'payReviewCopy')}}</p>
-    @if(a.action==='approve'){<label class="member-attestation"><input type="checkbox" name="verifiedExternally" [(ngModel)]="checked" [disabled]="submitting" required><span>{{t(a.kind==='links'?'confirmMemberIdentity':'confirmMemberMoney')}}</span></label>}
+    @if(a.action==='approve'){<label class="member-attestation"><input type="checkbox" name="verifiedExternally" [(ngModel)]="checked" [disabled]="submitting" required><span>{{t(a.kind==='links'?'confirmMemberIdentity':'confirmMemberMoney')}}</span></label>@if(selectedLink?.reviewProofRequired){<label>{{t('memberReviewCode')}}<input type="text" dir="ltr" name="reviewCode" [(ngModel)]="reviewCode" autocomplete="off" autocapitalize="characters" minlength="12" maxlength="12" pattern="[A-Za-z0-9]{12}" required></label><small>{{t('staffReviewCodeCopy')}}</small>}}
    </div>
-   <div class="modal-foot"><button type="button" class="btn outline" [disabled]="submitting" (click)="closeReview()">{{t('cancel')}}</button><button type="submit" class="btn" [class.primary]="a.action==='approve'" [class.outline]="a.action==='reject'" [class.danger-text]="a.action==='reject'" [disabled]="submitting||(a.action==='approve'&&!checked)">{{t(submitting?'saving':'confirm')}}</button></div>
+   <div class="modal-foot"><button type="button" class="btn outline" [disabled]="submitting" (click)="closeReview()">{{t('cancel')}}</button><button type="submit" class="btn" [class.primary]="a.action==='approve'" [class.outline]="a.action==='reject'" [class.danger-text]="a.action==='reject'" [disabled]="submitting||(a.action==='approve'&&(!checked||(selectedLink?.reviewProofRequired&&!reviewCodeValid)))">{{t(submitting?'saving':'confirm')}}</button></div>
   </form>
  }
 </dialog>

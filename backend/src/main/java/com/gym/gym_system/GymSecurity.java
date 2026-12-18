@@ -56,6 +56,8 @@ class GymSecurity {
                 .requestMatchers("/api/renewals", "/api/renewals/**").hasAnyRole("OWNER","RECEPTION")
                 .requestMatchers("/api/member-staff", "/api/member-staff/**").hasAnyRole("OWNER","RECEPTION")
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register").permitAll()
+                .requestMatchers(HttpMethod.PUT, "/api/gym-settings", "/api/members/*").hasRole("OWNER")
+                .requestMatchers(HttpMethod.POST, "/api/members/*/archive", "/api/members/*/restore", "/api/check-ins/*/void").hasRole("OWNER")
                 .requestMatchers("/api/expenses", "/api/staff", "/api/staff/**").hasRole("OWNER")
                 .requestMatchers(HttpMethod.POST, "/api/plans", "/api/classes", "/api/classes/*/cancel").hasRole("OWNER")
                 .requestMatchers(HttpMethod.PUT, "/api/plans/*", "/api/classes/*").hasRole("OWNER")

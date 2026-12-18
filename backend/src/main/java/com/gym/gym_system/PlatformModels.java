@@ -29,7 +29,9 @@ final class PlatformModels {
     record BillingView(Status status, Long planId, Period period, LocalDate trialEndsOn, LocalDate paidThrough,
                        boolean suspended, boolean canOperate, List<PaymentView> payments) {}
     record GymView(String gymSlug, String gymName, Status status, Long planId, LocalDate trialEndsOn,
-                   LocalDate paidThrough, boolean suspended, boolean canOperate) {}
+                   LocalDate paidThrough, boolean suspended, boolean canOperate, boolean archived) {}
+    record GymEdit(@NotBlank @Size(max=120) String name) {}
+    record GymArchive(@NotBlank @Size(max=300) String reason) {}
     record Dashboard(long gyms, long trials, long active, long expired, long suspended, long pendingTransfers, BigDecimal revenueThisMonth) {}
     record PaymentOptions(boolean demo, List<Method> methods) {}
     record AdminLogin(@NotBlank @Size(max=48) String username, @NotBlank @Size(max=72) String password,

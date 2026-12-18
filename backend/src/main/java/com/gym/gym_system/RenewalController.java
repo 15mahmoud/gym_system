@@ -44,6 +44,9 @@ class RenewalInboxController {
     @GetMapping
     List<Notice> inbox(@AuthenticationPrincipal MemberPortalModels.Principal actor){return renewals.inbox(actor);}
 
+    @PostMapping("/refresh")
+    List<Notice> refresh(@AuthenticationPrincipal MemberPortalModels.Principal actor){return renewals.refreshInbox(actor);}
+
     @GetMapping("/preferences")
     Preference preference(@AuthenticationPrincipal MemberPortalModels.Principal actor){
         return renewals.preference(actor);

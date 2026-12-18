@@ -95,6 +95,7 @@ class GymIntegrationTest {
             .get("code").asText()).isEqualTo("OVERPAYMENT");
 
         long nextMember = id(client.post("/members",Map.of("name","Second Member","phone","0009876544"),201));
+        client.post("/memberships",Map.of("memberId",nextMember,"planId",plan,"startDate",today),201);
         long classId = id(client.post("/classes",Map.of("name","Spin","trainer","Test Coach","startsAt",today.plusDays(1).atTime(18,0),"capacity",1),201));
         String bookings = "/classes/"+classId+"/bookings";
         long booking = id(client.post(bookings,Map.of("memberId",member),201));
@@ -262,6 +263,52 @@ class GymIntegrationTest {
         var fee=owner.post("/payments",Map.of("membershipId",membership,"method","VODAFONE_CASH","amount",650),201);
         assertThat(fee.get("method").asText()).isEqualTo("VODAFONE_CASH");
         assertThat(owner.get("/platform/billing",200).get("payments").size()).isEqualTo(1);
+    }
+
+    @Test void classCoverageAndOptionalBookingsDoNotBlockAttendance() throws Exception {
+        Client owner=register("gym-optional-classes");
+        long member=id(owner.post("/members",Map.of("name","One-day member","phone","01005250318"),201));
+        long plan=id(owner.post("/plans",Map.of("name","One day","durationDays",1,"price",0,"active",true),201));
+        owner.post("/memberships",Map.of("memberId",member,"planId",plan,"startDate",today),201);
+        var cls=owner.post("/classes",Map.of("name","Tomorrow","trainer","Coach","startsAt",today.plusDays(1).atTime(18,0),"capacity",3),201);
+        String book="/classes/"+id(cls)+"/bookings";
+        assertThat(owner.post(book,Map.of("memberId",member),409).get("code").asText()).isEqualTo("NO_ACTIVE_MEMBERSHIP");
+        assertThat(owner.put("/gym-settings",Map.of("bookingsEnabled",false),200).get("bookingsEnabled").asBoolean()).isFalse();
+        assertThat(owner.get("/classes",200).isEmpty()).isTrue();
+        assertThat(owner.post(book,Map.of("memberId",member),409).get("code").asText()).isEqualTo("BOOKINGS_DISABLED");
+        long visit=id(owner.post("/check-ins",Map.of("memberId",member),201));
+        assertThat(owner.get("/dashboard",200).get("checkInsToday").asInt()).isEqualTo(1);
+        var corrected=owner.post("/check-ins/"+visit+"/void",Map.of("reason","Wrong attendee initially selected"),200);
+        assertThat(corrected.get("voidedAt").isNull()).isFalse();
+        assertThat(corrected.get("correctionReason").asText()).isEqualTo("Wrong attendee initially selected");
+        assertThat(owner.get("/dashboard",200).get("checkInsToday").asInt()).isZero();
+        assertThat(id(owner.post("/check-ins",Map.of("memberId",member),201))).isNotEqualTo(visit);
+        assertThat(owner.get("/check-ins",200).size()).isEqualTo(2);
+    }
+
+    @Test void archivePreservesWorkspaceAndDoesNotLiftSeparateSuspension() throws Exception {
+        Client owner=register("gym-pilot-archive");
+        owner.post("/members",Map.of("name","Synthetic member","phone","01105610682"),201);
+        Client admin=new Client();
+        admin.token();
+        admin.post("/platform/auth/login",Map.of("username","platform","password","OrbitAdmin!2026"),200);
+        admin.token();
+        String gym="/platform/admin/gyms/gym-pilot-archive";
+        assertThat(admin.put(gym,Map.of("name","Renamed Pilot Gym"),200).get("gymName").asText()).isEqualTo("Renamed Pilot Gym");
+        admin.post(gym+"/suspend",Map.of(),200);
+        var archived=admin.post(gym+"/archive",Map.of("reason","Pilot paused"),200);
+        assertThat(archived.get("archived").asBoolean()).isTrue();
+        assertThat(archived.get("canOperate").asBoolean()).isFalse();
+        owner.get("/members",401);
+        owner.get("/member/gyms/gym-pilot-archive",404);
+        assertThat(admin.post(gym+"/unarchive",Map.of("reason","Pilot resumed"),200).get("canOperate").asBoolean()).isFalse();
+        admin.post(gym+"/restore",Map.of(),200);
+        assertThat(owner.post("/auth/login",Map.of("gymSlug","gym-pilot-archive","username","owner","password","DemoPassword-2026"),200)
+            .get("gymName").asText()).isEqualTo("Renamed Pilot Gym");
+        owner.token();
+        assertThat(owner.get("/members",200).size()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from platform_gym_audit a join gyms g on g.id=a.gym_id where g.slug=?",Integer.class,"gym-pilot-archive"))
+            .isEqualTo(5);
     }
 
     private long id(JsonNode node) { return node.get("id").asLong(); }

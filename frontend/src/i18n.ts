@@ -1,3 +1,4 @@
+import { launchStrings } from './launch-i18n';
 import { operationsStrings } from './operations-i18n';
 import { memberStrings } from './member-i18n';
 import { platformStrings } from './platform-i18n';
@@ -15,6 +16,6 @@ const strings = {
 } as const;
 export type Key = keyof typeof strings;
 export function translate(lang:'ar'|'en', key:string):string {
- const value=strings[key as Key]??platformStrings[key]??memberStrings[key]??operationsStrings[key];
+ const value=strings[key as Key]??platformStrings[key]??launchStrings[key]??memberStrings[key]??operationsStrings[key];
  return value ? value[lang==='ar'?0:1] : key;
 }

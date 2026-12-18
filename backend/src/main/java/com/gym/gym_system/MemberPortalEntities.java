@@ -13,6 +13,11 @@ class MemberPortalAccount extends GymRecord {
     Long proposedMemberId;
     @Column(nullable=false,length=16) String status;
     @Column(nullable=false) Instant createdAt;
+    @Column(length=72) String passwordHash;
+    @Column(length=64) String enrollmentProofHash;
+    @Column(length=64) String recoveryTokenHash;
+    Instant recoveryExpiresAt;
+    @Column(nullable=false) long sessionVersion;
 }
 
 @Entity @Table(name="member_purchase_requests",indexes=@Index(columnList="gymId,memberId"))

@@ -5,13 +5,13 @@ import { translate } from './i18n';
 export interface PlatformPlan {id:number;nameAr:string;nameEn:string;descriptionAr:string;descriptionEn:string;monthlyPrice:number;yearlyPrice:number;active:boolean}
 export type Period='MONTHLY'|'YEARLY';
 export type Method='CARD'|'WALLET'|'BANK_TRANSFER';
-export type PlatformStatus='TRIAL'|'ACTIVE'|'EXPIRED'|'SUSPENDED'|'LEGACY';
+export type PlatformStatus='TRIAL'|'ACTIVE'|'EXPIRED'|'SUSPENDED'|'LEGACY'|'ARCHIVED';
 export type OfflineMethod='CASH'|'VODAFONE_CASH';
 export interface PlatformPayment {id:number;gymSlug:string;gymName:string;planId:number;planNameAr:string;planNameEn:string;period:Period;method:Method|OfflineMethod;status:'PAID'|'PENDING'|'REJECTED';amount:number;reference:string|null;createdAt:string;reviewedAt:string|null}
 export interface Billing {status:PlatformStatus;planId:number|null;period:Period|null;trialEndsOn:string|null;paidThrough:string|null;suspended:boolean;canOperate:boolean;payments:PlatformPayment[]}
 export interface Operator {username:string;displayName:string;role:'PLATFORM_ADMIN'}
 export interface OperatorStats {gyms:number;trials:number;active:number;expired:number;suspended:number;pendingTransfers:number;revenueThisMonth:number}
-export interface PlatformGym {gymSlug:string;gymName:string;status:PlatformStatus;planId:number|null;trialEndsOn:string|null;paidThrough:string|null;suspended:boolean;canOperate:boolean}
+export interface PlatformGym {gymSlug:string;gymName:string;status:PlatformStatus;planId:number|null;trialEndsOn:string|null;paidThrough:string|null;suspended:boolean;canOperate:boolean;archived?:boolean}
 export type Lang='ar'|'en';
 @Injectable({providedIn:'root'})
 export class PlatformApi {

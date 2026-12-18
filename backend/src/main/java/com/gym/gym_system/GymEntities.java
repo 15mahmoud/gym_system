@@ -3,14 +3,17 @@ package com.gym.gym_system;
 import jakarta.persistence.*;
 import java.time.*;
 import java.math.BigDecimal;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-@Entity @Table(name = "gyms")
+@Entity @DynamicUpdate @Table(name = "gyms")
 class Gym {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) Long id;
     @Column(nullable = false, unique = true, length = 63) String slug;
     @Column(nullable = false, length = 120) String name;
+    @Column(nullable = false) boolean bookingsEnabled = true;
+    @Column(nullable = false) boolean archived;
 }
 
 @MappedSuperclass
@@ -68,12 +71,42 @@ class Payment extends GymRecord {
     @Column(nullable = false) OffsetDateTime paidAt;
 }
 
-@Entity @Table(name = "check_ins", uniqueConstraints = @UniqueConstraint(columnNames = {"gymId","memberId","visitDay"}),
-        indexes = @Index(columnList = "gymId,visitDay"))
+@Entity @Table(name = "check_ins", indexes = @Index(columnList = "gymId,visitDay"))
 class CheckIn extends GymRecord {
     @Column(nullable = false, updatable = false) Long memberId;
     @Column(nullable = false) LocalDate visitDay;
     @Column(nullable = false) OffsetDateTime checkedInAt;
+    @Column(nullable = false, length = 8) String method = "MANUAL";
+    Long recordedById;
+    OffsetDateTime voidedAt;
+    Long voidedById;
+    @Column(length = 300) String correctionReason;
+}
+
+@Entity @Table(name = "attendance_codes", uniqueConstraints = {
+    @UniqueConstraint(columnNames = {"gymId","memberId"}), @UniqueConstraint(columnNames = {"gymId","tokenHash"})
+})
+class AttendanceCode extends GymRecord {
+    @Column(nullable = false, updatable = false) Long memberId;
+    @Column(nullable = false, length = 64) String tokenHash;
+    @Column(nullable = false) Instant expiresAt;
+    Instant consumedAt;
+}
+
+@Entity @Table(name = "gym_member_audit")
+class GymMemberAudit extends GymRecord {
+    @Column(nullable = false, updatable = false) Long memberId;
+    @Column(nullable = false, updatable = false) Long actorStaffId;
+    @Column(nullable = false, updatable = false, length = 24) String action;
+    @Column(nullable = false, updatable = false) Instant occurredAt;
+}
+
+@Entity @Table(name = "platform_gym_audit")
+class PlatformGymAudit extends GymRecord {
+    @Column(nullable = false, updatable = false, length = 48) String actorUsername;
+    @Column(nullable = false, updatable = false, length = 24) String action;
+    @Column(nullable = false, updatable = false) Instant changedAt;
+    @Column(updatable = false, length = 300) String reason;
 }
 
 @Entity @Table(name = "expenses", indexes = @Index(columnList = "gymId,expenseDate"))

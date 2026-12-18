@@ -10,7 +10,7 @@
   }
 } @else if (screen==='join') {
   @defer (when screen==='join') {
-    @for(slug of [joinSlug];track slug){<orbit-member-portal [slug]="slug" [lang]="lang" (changeLanguage)="switchLanguage()"/>}
+    @for(slug of [joinSlug];track joinRouteKey){<orbit-member-portal [slug]="slug" [recoveryToken]="joinRecoveryToken" (recoveryUsed)="joinRecoveryToken=''" [lang]="lang" (changeLanguage)="switchLanguage()"/>}
   } @placeholder {
     <div class="boot" role="status"><img src="assets/logo.svg" alt=""><span>{{t('loading')}}</span></div>
   }
@@ -54,7 +54,7 @@
       <div class="gym-pick"><span class="gym-mark"><gym-icon name="bolt"/></span><div><strong dir="auto">{{user.gymName}}</strong><small dir="ltr">{{user.gymSlug}}</small></div></div>
       <nav [attr.aria-label]="t('workspace')">
         <span class="nav-label">{{t('workspace')}}</span>
-        @for(section of nav;track section){<a [href]="link(section)" [class.selected]="page===section" [attr.aria-current]="page===section?'page':null" (click)="navigate($event,section)"><gym-icon [name]="section==='billing'?'finance':section==='memberRequests'?'memberships':section==='imports'?'upload':section==='renewals'?'clock':section"/><span>{{t(section)}}</span></a>}
+        @for(section of visibleNav;track section){<a [href]="link(section)" [class.selected]="page===section" [attr.aria-current]="page===section?'page':null" (click)="navigate($event,section)"><gym-icon [name]="section==='billing'?'finance':section==='memberRequests'?'memberships':section==='imports'?'upload':section==='renewals'?'clock':section"/><span>{{t(section)}}</span></a>}
         @if(isOwner){<span class="nav-label secondary">{{t('management')}}</span>
           @for(section of ownerNav;track section){@if(section!=='staff'||staffEnabled){<a [href]="link(section)" [class.selected]="page===section" [attr.aria-current]="page===section?'page':null" (click)="navigate($event,section)"><gym-icon [name]="section==='billing'?'finance':section==='memberRequests'?'memberships':section==='imports'?'upload':section==='renewals'?'clock':section"/><span>{{t(section)}}</span></a>}}
         }
@@ -129,6 +129,7 @@
             </div>
           }
           @case('members'){
+            <orbit-member-recovery #recovery [lang]="lang" [slug]="user.gymSlug"/>
             <section class="panel">
               <div class="toolbar">
                 <label class="search-box"><gym-icon name="search"/><input [attr.aria-label]="t('searchMembers')" [placeholder]="t('searchMembers')" [(ngModel)]="memberSearch"></label>
@@ -140,7 +141,7 @@
                   @for(m of visibleMembers;track m.id){<tr>
                     <td><div class="person"><span class="initial">{{m.name.slice(0,1)}}</span><strong dir="auto">{{m.name}}</strong></div></td>
                     <td><bdi>{{m.phone}}</bdi></td><td><bdi>{{m.email||'—'}}</bdi></td><td><span class="status" [attr.data-state]="m.archived?'archived':memberStatus(m.id)">{{t(m.archived?'archived':memberStatus(m.id))}}</span></td>
-                    <td><div class="row-actions"><button class="btn sm outline" (click)="editMember(m)"><gym-icon name="edit"/>{{t('edit')}}</button>@if(!m.archived){<button class="btn sm outline" (click)="newMembership(m.id)">{{t('addMembership')}}</button>}<button class="btn sm quiet" (click)="archiveMember(m)"><gym-icon [name]="m.archived?'refresh':'archive'"/>{{t(m.archived?'restore':'archive')}}</button></div></td>
+                    <td><div class="row-actions">@if(isOwner){<button class="btn sm outline" (click)="editMember(m)"><gym-icon name="edit"/>{{t('edit')}}</button>}@if(!m.archived){<button class="btn sm outline" (click)="newMembership(m.id)">{{t('addMembership')}}</button><button class="btn sm quiet" (click)="recovery.open(m)">{{t('staffResetMember')}}</button>}@if(isOwner){<button class="btn sm quiet" (click)="archiveMember(m)"><gym-icon [name]="m.archived?'refresh':'archive'"/>{{t(m.archived?'restore':'archive')}}</button>}</div></td>
                   </tr>}
                 </tbody></table></div>
               }@else{<ng-container *ngTemplateOutlet="empty; context:{$implicit:memberSearch||members.length?'noResults':'noRecords'}"/>}
@@ -176,9 +177,10 @@
             </div>
           }
           @case('checkins'){
+            @defer(on immediate){<orbit-attendance-scan [lang]="lang" (recorded)="scannedVisit($event)" (manual)="checkIn()"/>}
             <section class="panel">
               <div class="panel-head"><div><h2>{{t('recent')}}</h2><p>{{t('gymTime')}}</p></div>@if(isOwner){<button class="btn outline" (click)="csv('checkins')"><gym-icon name="download"/>{{t('export')}}</button>}</div>
-              @if(checkins.length){<div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('checkins')"><table><thead><tr><th>{{t('member')}}</th><th>{{t('date')}}</th></tr></thead><tbody>@for(c of checkins;track c.id){<tr><td><strong dir="auto">{{memberName(c.memberId)}}</strong></td><td>{{time(c.checkedInAt)}}</td></tr>}</tbody></table></div>}
+              @if(checkins.length){<div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('checkins')"><table><thead><tr><th>{{t('member')}}</th><th>{{t('date')}}</th><th>{{t('status')}}</th>@if(isOwner){<th>{{t('actions')}}</th>}</tr></thead><tbody>@for(c of checkins;track c.id){<tr><td><strong dir="auto">{{memberName(c.memberId)}}</strong></td><td>{{time(c.checkedInAt)}}</td><td><span class="status" [attr.data-state]="c.voidedAt?'CANCELLED':'ACTIVE'">{{t(c.voidedAt?'attendanceVoided':c.method==='QR'?'attendanceQrMethod':'attendanceManualMethod')}}</span>@if(c.correctionReason){<small class="muted attendance-reason" dir="auto">{{c.correctionReason}}</small>}</td>@if(isOwner){<td>@if(!c.voidedAt){<button type="button" class="btn outline sm" (click)="voidVisit(c)">{{t('attendanceVoid')}}</button>}</td>}</tr>}</tbody></table></div>}
               @else{<ng-container *ngTemplateOutlet="empty; context:{$implicit:'noRecords'}"/>}
             </section>
           }
@@ -213,6 +215,8 @@
             </section>}
           }
           @case('staff'){
+            @if(bookingSettingsReady){<section class="panel"><div class="panel-head"><div><h2>{{t('gymBookingsSetting')}}</h2><p>{{t('gymBookingsSettingCopy')}}</p></div><button type="button" role="switch" [attr.aria-checked]="bookingsEnabled" class="btn outline" [disabled]="bookingSettingsBusy" (click)="toggleBookings(!bookingsEnabled)">{{t(bookingSettingsBusy?'saving':bookingsEnabled?'gymBookingsOn':'gymBookingsOff')}}</button></div></section>}
+
             @if(isOwner&&staffEnabled){<section class="panel">
               @if(staff.length){<div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('staff')"><table><thead><tr><th>{{t('displayName')}}</th><th>{{t('username')}}</th><th>{{t('role')}}</th><th>{{t('status')}}</th><th>{{t('actions')}}</th></tr></thead><tbody>
                 @for(s of staff;track s.id){<tr><td><strong dir="auto">{{s.displayName}}</strong></td><td><bdi>{{s.username}}</bdi></td><td>{{t(s.role==='OWNER'?'owner':'desk')}}</td><td><span class="status" [attr.data-state]="s.active?'ACTIVE':'archived'">{{t(s.active?'active':'unavailable')}}</span></td><td><button class="btn sm outline" (click)="editStaff(s)"><gym-icon name="edit"/>{{t('edit')}}</button></td></tr>}
@@ -238,8 +242,12 @@
                   <span>{{t(f.label)}}@if(f.required){ <i aria-hidden="true">*</i> }</span>
                   @switch(f.type){
                     @case('select'){<select [name]="f.key" [attr.aria-label]="t(f.label)" [(ngModel)]="form[f.key]" [required]="!!f.required"><option [value]="''">{{t('choose')}}</option>@for(option of f.options??[];track option.value){<option [value]="option.value">{{option.label}}</option>}</select>}
-                    @case('textarea'){<textarea [name]="f.key" [attr.aria-label]="t(f.label)" [(ngModel)]="form[f.key]" [attr.maxlength]="f.maxLength??null" rows="3" dir="auto"></textarea>}
-                    @default{<input [name]="f.key" [attr.aria-label]="t(f.label)" [type]="f.type||'text'" [(ngModel)]="form[f.key]" [required]="!!f.required" [attr.min]="f.min??null" [attr.max]="f.max??null" [attr.maxlength]="f.maxLength??null" [attr.step]="f.step??null" [attr.dir]="f.type==='text'?'auto':'ltr'">}
+                    @case('attendance-member'){
+                     <input name="attendanceLookup" type="search" [placeholder]="t('attendanceLookup')" [attr.aria-label]="t('attendanceLookup')" [(ngModel)]="attendanceSearch" autocomplete="off">
+                     <select [name]="f.key" [attr.aria-label]="t(f.label)" [(ngModel)]="form[f.key]" required><option [ngValue]="null">{{t('choose')}}</option>@for(member of attendanceMembers;track member.id){<option [ngValue]="member.id">{{member.name}} · {{member.phone}} · #{{member.id}}</option>}</select>
+                    }
+                    @case('textarea'){<textarea [name]="f.key" [attr.aria-label]="t(f.label)" [(ngModel)]="form[f.key]" [attr.maxlength]="f.maxLength??null" [attr.minlength]="f.minLength??null" rows="3" dir="auto"></textarea>}
+                    @default{<input [name]="f.key" [attr.aria-label]="t(f.label)" [type]="f.type||'text'" [(ngModel)]="form[f.key]" [required]="!!f.required" [attr.min]="f.min??null" [attr.max]="f.max??null" [attr.maxlength]="f.maxLength??null" [attr.minlength]="f.minLength??null" [attr.step]="f.step??null" [attr.dir]="f.type==='text'?'auto':'ltr'">}
                   }
                 }
               </label>

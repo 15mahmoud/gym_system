@@ -22,9 +22,10 @@ class RenewalService {
     private final GymStore db;
     private final EntityManager em;
     private final Clock clock;
+    private final MemberPortal portal;
 
-    RenewalService(GymStore db,EntityManager em,Clock clock) {
-        this.db=db;this.em=em;this.clock=clock;
+    RenewalService(GymStore db,EntityManager em,Clock clock,MemberPortal portal) {
+        this.db=db;this.em=em;this.clock=clock;this.portal=portal;
     }
 
     LocalDate today(){ return clock.instant().atZone(CAIRO).toLocalDate(); }
@@ -141,6 +142,30 @@ class RenewalService {
             .map(n->new Notice(n.id,n.rule,n.expiresOn,n.createdAt,n.readAt)).toList();
     }
 
+    /**
+     * Reconcile just this member when they open the inbox. The daily background
+     * job is optional: a sleeping host can miss a tick. Never deliver externally
+     * and never create a pre-expiry notification once the membership has expired.
+     */
+    @Transactional
+    List<Notice> refreshInbox(MemberPortalModels.Principal actor) {
+        long gym=actor.gymId();
+        var date=today();
+        var m=authorizedMember(actor);
+        var initial=preference(gym,m.id);
+        if(initial==null||!initial.enabled||!accessible(gym,date))return inbox(actor);
+        db.lockGymForBilling(gym);
+        m=authorizedMember(actor);
+        var current=preference(gym,m.id);
+        if(current==null||!current.enabled||!accessible(gym,date))return inbox(actor);
+        var cfg=settings(gym);
+        if(cfg.enabled()) {
+            if(cfg.notifyOnExpiry())create(gym,date,date,date,EXPIRY,m.id);
+            create(gym,date,date.plusDays(1),date.plusDays(cfg.daysBefore()),BEFORE,m.id);
+        }
+        return inbox(actor);
+    }
+
     @Transactional
     Read read(MemberPortalModels.Principal actor,long id) {
         long gym=actor.gymId();
@@ -154,11 +179,7 @@ class RenewalService {
     }
 
     private Member authorizedMember(MemberPortalModels.Principal actor) {
-        var a=db.get(MemberPortalAccount.class,actor.gymId(),actor.accountId());
-        if(!"ACTIVE".equals(a.status)||a.memberId==null)throw ApiProblem.missing();
-        var m=db.get(Member.class,actor.gymId(),a.memberId);
-        if(m.archived||!a.phone.equals(MemberPortal.normalizedOrNull(m.phone)))throw ApiProblem.missing();
-        return m;
+        return portal.activeMember(actor);
     }
 
     private RenewalPreference preference(long gym,long member) {
@@ -186,22 +207,24 @@ class RenewalService {
         var cfg=settings(gym);
         if(!cfg.enabled())return 0;
         int created=0;
-        if(cfg.notifyOnExpiry())created+=create(gym,date,date,EXPIRY);
-        created+=create(gym,date,date.plusDays(cfg.daysBefore()),BEFORE);
+        if(cfg.notifyOnExpiry())created+=create(gym,date,date,date,EXPIRY,null);
+        created+=create(gym,date,date.plusDays(cfg.daysBefore()),date.plusDays(cfg.daysBefore()),BEFORE,null);
         return created;
     }
 
     private boolean accessible(long gym,LocalDate date) {
+        var workspace=em.find(Gym.class,gym);
+        if(workspace==null||workspace.archived)return false;
         var s=em.find(SaaSSubscription.class,gym);
         return s==null||(!s.suspended&&(s.legacy
             ||(s.trialEndsOn!=null&&!s.trialEndsOn.isBefore(date))
             ||(s.paidThrough!=null&&!s.paidThrough.isBefore(date))));
     }
 
-    private int create(long gym,LocalDate date,LocalDate expiration,String kind) {
-        var due=em.createQuery("""
+    private int create(long gym,LocalDate date,LocalDate first,LocalDate last,String kind,Long member) {
+        var query=em.createQuery("""
             select s from Membership s where s.gymId=:gym and s.cancelled=false and s.frozenOn is null
-              and s.startDate<=:today and s.endDate=:expiration
+              and s.startDate<=:today and s.endDate between :first and :last
               and exists(select m.id from Member m where m.gymId=:gym and m.id=s.memberId and m.archived=false)
               and exists(select a.id from MemberPortalAccount a where a.gymId=:gym and a.memberId=s.memberId and a.status='ACTIVE')
               and exists(select p.id from RenewalPreference p where p.gymId=:gym and p.memberId=s.memberId and p.enabled=true)
@@ -209,21 +232,26 @@ class RenewalService {
               and not exists(select x.id from Membership x where x.gymId=:gym and x.memberId=s.memberId and x.cancelled=false
                   and x.frozenOn is null and x.endDate>s.endDate)
               and not exists(select n.id from RenewalNotification n where n.gymId=:gym and n.membershipId=s.id
-                  and n.rule=:kind and (n.scheduledFor=:today or n.expiresOn=:expiration))
-            """,Membership.class).setParameter("gym",gym).setParameter("today",date).setParameter("expiration",expiration)
-            .setParameter("kind",kind).getResultList();
+                  and n.rule=:kind and (n.scheduledFor=:today or n.expiresOn=s.endDate))
+            """+(member==null?"":" and s.memberId=:member"),Membership.class)
+            .setParameter("gym",gym).setParameter("today",date).setParameter("first",first).setParameter("last",last)
+            .setParameter("kind",kind);
+        if(member!=null)query.setParameter("member",member);
+        var due=query.getResultList();
         if(due.isEmpty())return 0;
-        var linked=em.createQuery("""
+        var boundaryQuery=em.createQuery("""
             select a.memberId,a.phone,m.phone from MemberPortalAccount a, Member m
               where a.gymId=:gym and m.gymId=:gym and a.memberId=m.id and a.status='ACTIVE'
-            """,Object[].class).setParameter("gym",gym).getResultList().stream()
+            """+(member==null?"":" and a.memberId=:member"),Object[].class).setParameter("gym",gym);
+        if(member!=null)boundaryQuery.setParameter("member",member);
+        var linked=boundaryQuery.getResultList().stream()
             .filter(r->r[1].equals(MemberPortal.normalizedOrNull((String)r[2])))
             .map(r->(Long)r[0]).collect(Collectors.toSet());
         int created=0;
         for(var s:due){
             if(!linked.contains(s.memberId))continue;
             var n=new RenewalNotification();n.memberId=s.memberId;n.membershipId=s.id;
-            n.rule=kind;n.scheduledFor=date;n.expiresOn=expiration;n.createdAt=clock.instant();
+            n.rule=kind;n.scheduledFor=date;n.expiresOn=s.endDate;n.createdAt=clock.instant();
             db.add(n,gym);
             created++;
         }

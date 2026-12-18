@@ -13,3 +13,7 @@ All paths below start at /api. Gym is derived from the authenticated staff/membe
 - GET /member/notifications/preferences -> {renewalOptIn}; PUT same for own member. Explicit default false; not forced by signup; not external marketing consent.
 - GET /member/notifications -> [{id,kind,endDate,createdAt,readAt}]; kind BEFORE_EXPIRY / EXPIRY; types enumerated and UI translates copy. Only current member sees their inbox. POST /member/notifications/{id}/read {} -> {readAt} or 204, safe retry.
 - Scheduled Cairo daily/bounded ticks: durable dedup per tenant/membership/event, no reminder if future confirmed replacement covers expiry, any pending renewal payment, archived/frozen/cancelled membership, suspended workspace, member opt-out or approved renewal. In-app only in this release; outside delivery requires explicit enablement, approved provider, separate channel permission and verified sender. Never silently send external messages in packaging or tests.
+
+## Sleeping-host catch-up
+- `POST /member/notifications/refresh` (CSRF-protected) recomputes eligibility for only the current opted-in member, then returns their inbox. This lets an eligible reminder appear when opening the inbox if the hosting process slept through a scheduled tick.
+- Catch-up applies before or on the expiration date, never after. Dates use Cairo time, an archived gym does not qualify, and the same rule is not added again if a scheduled reminder already exists.
