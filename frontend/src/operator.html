@@ -1,0 +1,114 @@
+@if(booting){<div class="boot" role="status"><img src="assets/logo.svg" alt=""><strong>NadiOrbit</strong><span>{{t('loading')}}</span></div>}
+@else if(!user){
+ <main class="auth operator-auth">
+  <section class="auth-visual"><a href="#home" class="auth-brand"><img src="assets/logo.svg" alt=""><span dir="ltr">NadiOrbit</span></a><div class="visual-copy"><span class="eyebrow">{{t('opsPortal')}}</span><h1>{{t('opsAuthIllustration')}}</h1><p>{{t('opsAuthIllustrationSub')}}</p></div><span class="auth-caption"><i></i>{{t('local')}}</span></section>
+  <section class="auth-panel">
+   <div class="auth-top orbit-auth-links"><a class="btn quiet" href="#home">{{t('backHome')}}</a><button class="btn quiet" type="button" (click)="changeLanguage.emit()"><gym-icon name="globe"/>{{t('switchLanguage')}}</button></div>
+   <form class="login-form" ngNoForm (submit)="$event.preventDefault();login()">
+    <span class="auth-tag"><gym-icon name="staff"/>{{t('operatorRole')}}</span><h2>{{t('opsLoginTitle')}}</h2><p>{{t('opsLoginSub')}}</p>
+    @if(authError){<div class="alert" role="alert"><gym-icon name="alert"/>{{t(authError)}}</div>}
+    <label>{{t('username')}}<input name="username" dir="ltr" [(ngModel)]="username" required maxlength="80" autocomplete="username" autocapitalize="off"></label>
+    <label>{{t('password')}}<input name="password" type="password" dir="ltr" [(ngModel)]="password" required maxlength="100" autocomplete="current-password"></label>
+    @if(mfaRequired){<label>{{t('operatorCode')}}<input name="totp" dir="ltr" [(ngModel)]="totp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label><small>{{t('operatorCodeHint')}}</small>}
+    <button class="btn primary auth-submit" type="submit" [disabled]="busy">{{t(busy?'loading':'login')}}<gym-icon name="arrow" class="directional"/></button>
+   </form>
+  </section>
+ </main>
+} @else {
+ <div class="shell operator-shell">
+  @if(menuOpen){<button class="scrim" type="button" [attr.aria-label]="t('close')" (click)="menuOpen=false"></button>}
+  <aside class="sidebar" [class.open]="menuOpen">
+   <a class="sidebar-brand" href="#home"><img src="assets/logo.svg" alt=""><div><strong dir="ltr">NadiOrbit<span>.</span></strong><small>{{t('operatorRole')}}</small></div></a>
+   <div class="gym-pick"><span class="gym-mark"><gym-icon name="staff"/></span><div><strong>{{t('opsPortal')}}</strong><small>{{t('operatorRole')}}</small></div></div>
+   <nav [attr.aria-label]="t('operatorRole')">
+    @for(tab of tabs;track tab.id){<button type="button" [class.selected]="page===tab.id" [attr.aria-current]="page===tab.id?'page':null" (click)="switchPage(tab.id)"><gym-icon [name]="tab.icon"/>{{t(tab.id)}}</button>}
+   </nav>
+   <div class="sidebar-foot"><a href="#home" class="local-badge"><gym-icon name="arrow" class="directional"/>{{t('backHome')}}</a><div class="identity"><span class="user-avatar">{{user.displayName.charAt(0)}}</span><div><b dir="auto">{{user.displayName}}</b><small>{{t('operatorRole')}}</small></div><button class="icon-btn side" [attr.aria-label]="t('logout')" [title]="t('logout')" (click)="logout()"><gym-icon name="logout"/></button></div></div>
+  </aside>
+  <div class="workspace">
+   <header class="topbar"><div class="breadcrumb"><button class="icon-btn menu-button" type="button" [attr.aria-label]="t('menu')" (click)="menuOpen=!menuOpen"><gym-icon name="menu"/></button><span class="crumb-gym">NadiOrbit</span><span class="crumb-sep">/</span><b>{{t(page)}}</b></div><div class="top-actions"><button class="btn quiet language" (click)="changeLanguage.emit()"><gym-icon name="globe"/>{{t('switchLanguage')}}</button></div></header>
+   <main class="page" [attr.aria-busy]="loading">
+    <div class="page-heading"><div><span class="page-kicker"><i></i>{{t('opsPortal')}}</span><h1>{{t(page)}}</h1><p>{{t(sub)}}</p></div>@if(page==='opPlans'){<button class="btn primary" (click)="edit()"><gym-icon name="plus"/>{{t('addPlan')}}</button>} @if(page==='opGyms'){<button class="btn primary" (click)="createGym()"><gym-icon name="plus"/>{{t('newGym')}}</button>} @if(page==='opTransfers'){<button class="btn primary" (click)="startManual()"><gym-icon name="plus"/>{{t('recordOffline')}}</button>}</div>
+    @if(error){<div class="alert spread" role="alert"><span><gym-icon name="alert"/> {{t(error)}}</span><button class="btn outline" type="button" (click)="load()">{{t('retry')}}</button></div>}
+    @if(loading){<div class="loading-strip" role="status"><span class="visually-hidden">{{t('loading')}}</span></div>}
+    @switch(page){
+     @case('opOverview'){
+      <div class="subscription-strip operator-banner"><div><span class="orbit-kicker"><i></i>{{t('opOverview')}}</span><h2>{{t('opsPortal')}}</h2><p>{{t('platformNotice')}}</p></div><div class="operator-banner-icon"><gym-icon name="overview"/></div></div>
+      <div class="stats three">
+       <article class="stat"><span class="stat-icon lemon"><gym-icon name="members"/></span><small>{{t('totalGyms')}}</small><strong>{{fmt(stats?.gyms)}}</strong></article>
+       <article class="stat"><span class="stat-icon blue"><gym-icon name="clock"/></span><small>{{t('trialGyms')}}</small><strong>{{fmt(stats?.trials)}}</strong></article>
+       <article class="stat"><span class="stat-icon violet"><gym-icon name="checkins"/></span><small>{{t('activeGyms')}}</small><strong>{{fmt(stats?.active)}}</strong></article>
+       <article class="stat"><span class="stat-icon peach"><gym-icon name="alert"/></span><small>{{t('suspendedGyms')}}</small><strong>{{fmt(stats?.suspended)}}</strong></article>
+       <article class="stat"><span class="stat-icon peach"><gym-icon name="clock"/></span><small>{{t('pendingTransfers')}}</small><strong>{{fmt(stats?.pendingTransfers)}}</strong></article>
+       <article class="stat"><span class="stat-icon lemon"><gym-icon name="finance"/></span><small>{{t('platformRevenue')}}</small><strong>{{money(stats?.revenueThisMonth)}}</strong></article>
+      </div>
+      <section class="panel"><div class="panel-head"><div><h2>{{t('waitingTransfers')}}</h2><p>{{t('opsTransfersLead')}}</p></div><button class="btn outline" (click)="switchPage('opTransfers')">{{t('viewAll')}} <gym-icon class="directional" name="arrow"/></button></div>
+       @for(p of pending.slice(0,5);track p.id){<div class="mini-row"><span class="initial"><gym-icon name="finance"/></span><strong dir="auto">{{p.gymName}}</strong><time>{{money(p.amount)}}</time></div>}
+       @empty{<div class="empty"><span><gym-icon name="empty"/></span><strong>{{t('noPendingTransfers')}}</strong></div>}
+      </section>
+     }
+     @case('opGyms'){
+      <section class="panel"><div class="toolbar"><label class="search-box"><gym-icon name="search"/><input [attr.aria-label]="t('search')" [placeholder]="t('search')" [(ngModel)]="gymSearch"></label></div>
+       @if(filteredGyms.length){<div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('opGyms')"><table><thead><tr><th>{{t('gym')}}</th><th>{{t('gymSlug')}}</th><th>{{t('subStatus')}}</th><th>{{t('trialEnds')}}</th><th>{{t('billedUntil')}}</th><th>{{t('actions')}}</th></tr></thead><tbody>@for(g of filteredGyms;track g.gymSlug){<tr><td><strong dir="auto">{{g.gymName}}</strong></td><td><bdi>{{g.gymSlug}}</bdi></td><td><span class="status" [attr.data-state]="g.status">{{t(g.status)}}</span></td><td>{{date(g.trialEndsOn)}}</td><td>{{date(g.paidThrough)}}</td><td><div class="row-actions"><button type="button" class="btn sm outline" (click)="startManual(g)">{{t('recordOffline')}}</button><button type="button" class="btn sm outline" [class.danger-text]="!g.suspended" (click)="changeGym(g)">{{t(g.suspended?'restoreAccess':'suspend')}}</button></div></td></tr>}</tbody></table></div>}
+       @else{<div class="empty"><span><gym-icon name="empty"/></span><strong>{{t(gymSearch?'noResults':'noRecords')}}</strong></div>}
+      </section>
+     }
+     @case('opPlans'){
+      <div class="cards">@for(p of plans;track p.id){<article class="panel plan-card">
+       <div class="card-header"><span class="stat-icon lemon"><gym-icon name="plans"/></span><span class="status" [attr.data-state]="p.active?'ACTIVE':'archived'">{{t(p.active?'available':'unavailable')}}</span></div>
+       <h2 dir="auto">{{lang==='ar'?p.nameAr:p.nameEn}}</h2><p class="muted" dir="auto">{{lang==='ar'?p.descriptionAr:p.descriptionEn}}</p>
+       <div class="platform-price-pair"><div><small>{{t('MONTHLY')}}</small><strong>{{money(p.monthlyPrice)}}</strong></div><div><small>{{t('YEARLY')}}</small><strong>{{money(p.yearlyPrice)}}</strong></div></div>
+       <div class="card-actions"><button type="button" class="btn outline" (click)="edit(p)"><gym-icon name="edit"/>{{t('edit')}}</button></div>
+      </article>}@empty{<div class="panel empty full"><span><gym-icon name="empty"/></span><strong>{{t('noRecords')}}</strong></div>}</div>
+     }
+     @case('opTransfers'){
+      <section class="panel"><div class="toolbar"><div class="segmented"><button type="button" [class.current]="transferFilter==='pending'" [attr.aria-pressed]="transferFilter==='pending'" (click)="transferFilter='pending'">{{t('PENDING')}}</button><button type="button" [class.current]="transferFilter==='all'" [attr.aria-pressed]="transferFilter==='all'" (click)="transferFilter='all'">{{t('all')}}</button></div></div>
+       @if(visiblePayments.length){<div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('opTransfers')"><table><thead><tr><th>{{t('gym')}}</th><th>{{t('plan')}}</th><th>{{t('method')}}</th><th>{{t('amount')}}</th><th>{{t('reference')}}</th><th>{{t('status')}}</th><th>{{t('actions')}}</th></tr></thead><tbody>@for(p of visiblePayments;track p.id){<tr><td><strong dir="auto">{{p.gymName}}</strong><br><small><bdi>{{p.gymSlug}}</bdi></small></td><td dir="auto">{{lang==='ar'?p.planNameAr:p.planNameEn}}</td><td>{{methodLabel(p.method)}}</td><td>{{money(p.amount)}}</td><td><bdi>{{p.reference||'—'}}</bdi></td><td><span class="status" [attr.data-state]="p.status">{{t(p.status)}}</span></td><td><div class="row-actions">@if(p.status==='PENDING'&&p.method==='BANK_TRANSFER'){<button type="button" class="btn sm primary" (click)="review(p,'approve')">{{t('approve')}}</button><button type="button" class="btn sm outline danger-text" (click)="review(p,'reject')">{{t('reject')}}</button>}@else{—}</div></td></tr>}</tbody></table></div>}
+       @else{<div class="empty"><span><gym-icon name="empty"/></span><strong>{{t(transferFilter==='pending'?'noPendingTransfers':'noRecords')}}</strong></div>}
+      </section>
+     }
+    }
+   </main>
+  </div>
+ </div>
+ <dialog #modal (cancel)="$event.preventDefault(); !busy&&clearDialog()" aria-labelledby="platform-dialog-title">
+  <form ngNoForm (submit)="$event.preventDefault(); save()">
+   <div class="modal-head"><h2 id="platform-dialog-title">{{t(gymDraft?'newGym':manual?'recordOffline':confirm?.title??(editingId?'planEdit':'addPlan'))}}</h2><button type="button" class="icon-btn" [attr.aria-label]="t('close')" [disabled]="busy" (click)="clearDialog()"><gym-icon name="close"/></button></div>
+   <div class="modal-body">
+    @if(dialogError){<div class="alert" role="alert"><gym-icon name="alert"/>{{t(dialogError)}}</div>}
+    @if(confirm;as item){<p class="muted">{{t(item.description)}}</p>}
+    @if(gymDraft;as g){
+     <p class="checkout-warning manual-warning"><gym-icon name="staff"/>{{t('createGymHelp')}}</p>
+     <div class="form-grid">
+       <label>{{t('gymName')}}<input name="gymName" [(ngModel)]="g.gymName" maxlength="100" required></label>
+       <label>{{t('gymSlug')}}<input name="gymSlug" dir="ltr" [(ngModel)]="g.gymSlug" maxlength="60" required pattern="[a-z0-9][a-z0-9\-]*" spellcheck="false" autocapitalize="off"></label>
+       <label>{{t('displayName')}}<input name="displayName" [(ngModel)]="g.displayName" maxlength="100" required></label>
+       <label>{{t('username')}}<input name="username" dir="ltr" [(ngModel)]="g.username" maxlength="48" required spellcheck="false" autocapitalize="off"></label>
+       <label class="full">{{t('initialPassword')}}<input name="initialPassword" dir="ltr" type="password" [(ngModel)]="g.password" minlength="10" maxlength="72" autocomplete="new-password" required></label>
+     </div>
+    }
+    @if(manual;as x){
+     <p class="checkout-warning manual-warning"><gym-icon name="staff"/>{{t('offlineHelp')}}</p>
+     <div class="form-grid">
+       <label>{{t('gym')}}<select name="gymSlug" [attr.aria-label]="t('gym')" [(ngModel)]="x.gymSlug" (ngModelChange)="resetManualRequest()" required><option value="">{{t('choose')}}</option>@for(g of gyms;track g.gymSlug){<option [value]="g.gymSlug">{{g.gymName}} · {{g.gymSlug}}</option>}</select></label>
+       <label>{{t('plan')}}<select name="manualPlan" [attr.aria-label]="t('plan')" [(ngModel)]="x.planId" (ngModelChange)="resetManualRequest()" required><option [ngValue]="null">{{t('choose')}}</option>@for(p of availablePlans;track p.id){<option [ngValue]="p.id">{{lang==='ar'?p.nameAr:p.nameEn}}</option>}</select></label>
+       <label>{{t('period')}}<select name="manualPeriod" [attr.aria-label]="t('period')" [(ngModel)]="x.period" (ngModelChange)="resetManualRequest()"><option value="MONTHLY">{{t('MONTHLY')}}</option><option value="YEARLY">{{t('YEARLY')}}</option></select></label>
+       <label>{{t('method')}}<select name="manualMethod" [attr.aria-label]="t('method')" [(ngModel)]="x.method" (ngModelChange)="resetManualRequest()"><option value="CASH">{{t('CASH')}}</option><option value="VODAFONE_CASH">{{t('VODAFONE_CASH')}}</option></select></label>
+       <label class="full">{{t('reference')}} ({{t('optional')}})<input dir="ltr" name="manualRef" [(ngModel)]="x.reference" (ngModelChange)="resetManualRequest()" maxlength="120"></label>
+       <div class="full platform-total">{{t('amount')}} <strong>{{money(manualAmount)}}</strong></div>
+     </div>
+    }
+    @if(draft;as plan){
+     <div class="form-grid">
+      <label>{{t('name')}} (العربية)<input dir="rtl" name="nameAr" [(ngModel)]="plan.nameAr" maxlength="100" required></label><label>{{t('name')}} (English)<input dir="ltr" name="nameEn" [(ngModel)]="plan.nameEn" maxlength="100" required></label>
+      <label>{{t('description')}} (العربية)<textarea dir="rtl" name="descriptionAr" [(ngModel)]="plan.descriptionAr" maxlength="500" rows="3"></textarea></label><label>{{t('description')}} (English)<textarea dir="ltr" name="descriptionEn" [(ngModel)]="plan.descriptionEn" maxlength="500" rows="3"></textarea></label>
+      <label>{{t('monthlyPrice')}}<input dir="ltr" type="number" name="monthlyPrice" [(ngModel)]="plan.monthlyPrice" min="0.01" step=".01" required></label><label>{{t('yearlyPrice')}}<input dir="ltr" type="number" name="yearlyPrice" [(ngModel)]="plan.yearlyPrice" min="0.01" step=".01" required></label>
+      <label class="checkbox"><input type="checkbox" name="active" [(ngModel)]="plan.active">{{t('available')}}</label>
+     </div>
+    }
+   </div>
+   <div class="modal-foot"><button type="button" class="btn outline" [disabled]="busy" (click)="clearDialog()">{{t('cancel')}}</button><button type="submit" class="btn primary" [disabled]="busy||!!manual&&(!manual.planId||!manual.gymSlug)">{{t(busy?'saving':confirm?'confirm':'save')}}</button></div>
+  </form>
+ </dialog>
+}
+@if(feedback){<div class="toast" role="status"><gym-icon name="check"/>{{t(feedback)}}<button class="icon-btn" [attr.aria-label]="t('close')" (click)="feedback=''"><gym-icon name="close"/></button></div>}

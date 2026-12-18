@@ -1,0 +1,36 @@
+<div class="platform-body">
+ @if(error){<div class="alert spread" role="alert"><span><gym-icon name="alert"/> {{t(error)}}</span><button class="btn outline" (click)="load()">{{t('retry')}}</button></div>}
+ @if(loading&&!billing){<div class="panel empty" role="status">{{t('loading')}}</div>}
+ @if(billing;as b){
+  <section class="subscription-strip">
+   <div><span class="orbit-kicker"><i></i>{{t('billingStatus')}}</span><h2>{{t(b.status)}}</h2><p>{{t('billingSub')}}</p></div>
+   <div class="sub-dates">
+    @if(b.trialEndsOn){<div><span>{{t('trialEnds')}}</span><b>{{date(b.trialEndsOn)}}</b></div>}
+    @if(b.paidThrough){<div><span>{{t('billedUntil')}}</span><b>{{date(b.paidThrough)}}</b></div>}
+   </div>
+  </section>
+  @if(!b.canOperate){<div class="alert" role="status"><gym-icon name="alert"/>{{t(b.suspended?'GYM_SUSPENDED':'SUBSCRIPTION_REQUIRED')}}</div>}
+  <div class="subscription-grid">
+   <section class="panel platform-plan-panel">
+    <div class="panel-head"><div><h2>{{t('choosePlan')}}</h2><p>{{t('billingLead')}}</p></div><span class="stat-icon lemon"><gym-icon name="plans"/></span></div>
+    <div class="segmented plan-period" [attr.aria-label]="t('period')"><button type="button" [class.current]="period==='MONTHLY'" [attr.aria-pressed]="period==='MONTHLY'" (click)="period='MONTHLY'">{{t('MONTHLY')}}</button><button type="button" [class.current]="period==='YEARLY'" [attr.aria-pressed]="period==='YEARLY'" (click)="period='YEARLY'">{{t('YEARLY')}}</button></div>
+    <div class="billing-plan-list">
+     @for(p of plans;track p.id){<div class="billing-plan billing-plan-static"><span><b dir="auto">{{name(p)}}</b><small dir="auto">{{lang==='ar'?p.descriptionAr:p.descriptionEn}}</small></span><strong>{{money(period==='MONTHLY'?p.monthlyPrice:p.yearlyPrice)}}</strong></div>}@empty{<p class="muted">{{t('pricingUnavailable')}}</p>}
+    </div>
+   </section>
+   <section class="panel checkout-panel">
+    <div class="panel-head"><div><h2>{{t('billingMethods')}}</h2><p>{{t('platformNotice')}}</p></div><span class="stat-icon peach"><gym-icon name="finance"/></span></div>
+    <div class="checkout-inner">
+     <div class="pay-methods billing-static-methods"><span><gym-icon name="finance"/>{{t('CASH')}}</span><span><gym-icon name="phone"/>{{t('VODAFONE_CASH')}}</span></div>
+     <p class="muted">{{t('manualBillingCopy')}}</p>
+     <p class="checkout-warning"><gym-icon name="staff"/>{{t('manualBillingConfirm')}}</p>
+    </div>
+   </section>
+  </div>
+  <section class="panel platform-history">
+   <div class="panel-head"><div><h2>{{t('billingHistory')}}</h2><p>{{t('billingSub')}}</p></div><span class="stat-icon blue"><gym-icon name="clock"/></span></div>
+   @if(b.payments.length){<div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('billingHistory')"><table><thead><tr><th>{{t('plan')}}</th><th>{{t('period')}}</th><th>{{t('method')}}</th><th>{{t('amount')}}</th><th>{{t('date')}}</th><th>{{t('status')}}</th></tr></thead><tbody>@for(p of b.payments;track p.id){<tr><td dir="auto"><strong>{{lang==='ar'?p.planNameAr:p.planNameEn}}</strong></td><td>{{t(p.period)}}</td><td>{{methodLabel(p.method)}}</td><td>{{money(p.amount)}}</td><td>{{date(p.createdAt)}}</td><td><span class="status" [attr.data-state]="p.status">{{t(p.status)}}</span></td></tr>}</tbody></table></div>}
+   @else{<div class="empty"><span><gym-icon name="empty"/></span><strong>{{t('noRecords')}}</strong></div>}
+  </section>
+ }
+</div>

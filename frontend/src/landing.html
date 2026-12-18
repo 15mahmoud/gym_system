@@ -1,0 +1,48 @@
+<div class="orbit-landing">
+ <header class="orbit-mast">
+  <a href="#home" class="orbit-brand"><img src="assets/logo.svg" alt=""><span dir="ltr">NadiOrbit<span>.</span></span></a>
+  <nav [attr.aria-label]="t('workspace')"><a href="#landing-features" (click)="scroll($event,'landing-features')">{{t('landingFeatures')}}</a><a href="#landing-pricing" (click)="scroll($event,'landing-pricing')">{{t('landingPricing')}}</a></nav>
+  <div class="mast-actions">
+   <button class="btn orbit-lang" type="button" (click)="changeLanguage.emit()" [attr.aria-label]="t('switchLanguage')"><gym-icon name="globe"/><span>{{t('switchLanguage')}}</span></button>
+   <a class="btn orbit-entry" [href]="authenticated?'#overview':'#login'">{{t(authenticated?'openGym':'gymLogin')}} <gym-icon name="arrow" class="directional"/></a>
+  </div>
+ </header>
+ <main>
+  <section class="orbit-hero" (pointermove)="tilt($event)" (pointerleave)="reset($event)">
+   <div class="orbit-photo" aria-hidden="true"></div>
+   <div class="orbit-hero-copy">
+    <span class="orbit-kicker"><i></i>{{t('landingLabel')}}</span>
+    <h1><span>{{t('landingHeroA')}}</span><em>{{t('landingHeroB')}}</em></h1>
+    <p>{{t('landingLead')}}</p>
+    <div class="orbit-actions"><a class="btn orbit-primary" [href]="authenticated?'#overview':'#register'">{{t(authenticated?'openGym':'startTrial')}}<gym-icon name="arrow" class="directional"/></a><a class="btn orbit-ghost" href="#landing-pricing" (click)="scroll($event,'landing-pricing')">{{t('landingSee')}}</a></div>
+    <small class="orbit-trial-note"><gym-icon name="check"/>{{t('trialHint')}}</small>
+   </div>
+   <div class="orbit-stage" aria-hidden="true">
+    <svg class="orbit-rings" viewBox="0 0 550 490" fill="none" aria-hidden="true"><defs><linearGradient id="orbit-ring-gradient" x1="40" y1="80" x2="420" y2="450" gradientUnits="userSpaceOnUse"><stop stop-color="#dfff7d" stop-opacity=".05"/><stop offset=".65" stop-color="#dfff7d" stop-opacity=".7"/><stop offset="1" stop-color="#dfff7d" stop-opacity=".03"/></linearGradient></defs><ellipse cx="275" cy="245" rx="200" ry="123" transform="rotate(-28 275 245)" stroke="url(#orbit-ring-gradient)" stroke-width="2"/><ellipse cx="275" cy="245" rx="219" ry="151" transform="rotate(-28 275 245)" stroke="#dfff7d" stroke-opacity=".17"/><ellipse cx="275" cy="245" rx="236" ry="169" transform="rotate(-28 275 245)" stroke="#fff" stroke-opacity=".12" stroke-dasharray="3 9"/><circle cx="448" cy="111" r="6" fill="#e3fd8b"/><circle cx="121" cy="381" r="4" fill="#e3fd8b" fill-opacity=".65"/></svg>
+    <div class="orbit-preview">
+     <div class="orbit-preview-top"><span><img src="assets/logo.svg" alt="">{{t('orbitGym')}}</span><div><b></b><b></b><b></b></div></div>
+     <span class="orbit-preview-caption">{{t('orbitPreview')}}</span>
+     <div class="orbit-preview-metrics"><div><small>{{t('orbitMetric')}}</small><strong>{{lang==='ar'?'٤٨':'48'}}</strong></div><div><small>{{t('orbitActive')}}</small><strong>{{lang==='ar'?'١٨٦':'186'}}</strong></div></div>
+     <div class="orbit-mini-chart"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+    <span class="orbit-float"><gym-icon name="checkins"/>{{t('checkins')}}</span>
+   </div>
+   <div class="orbit-slide-marker"><i></i>{{t('landingLabel')}}</div>
+  </section>
+  <section class="orbit-features" id="landing-features">
+   <div class="orbit-section-head"><span class="orbit-kicker"><i></i>{{t('landingFeatureLabel')}}</span><h2>{{t('landingFeatureTitle')}}</h2><p>{{t('landingFeatureLead')}}</p></div>
+   <div class="orbit-feature-grid">
+    @for(f of features;track f.n){<article><div class="orbit-feature-top"><span class="orbit-feature-icon"><gym-icon [name]="f.icon"/></span><small>{{f.n}}</small></div><h3>{{t(f.title)}}</h3><p>{{t(f.sub)}}</p></article>}
+   </div>
+  </section>
+  <section class="orbit-pricing" id="landing-pricing">
+   <div class="orbit-section-head"><span class="orbit-kicker"><i></i>{{t('landingPriceLabel')}}</span><h2>{{t('landingPriceTitle')}}</h2><p>{{t('landingPriceSub')}}</p></div>
+   <div class="segmented orbit-period" [attr.aria-label]="t('period')"><button type="button" [class.current]="period==='MONTHLY'" [attr.aria-pressed]="period==='MONTHLY'" (click)="period='MONTHLY'">{{t('MONTHLY')}}</button><button type="button" [class.current]="period==='YEARLY'" [attr.aria-pressed]="period==='YEARLY'" (click)="period='YEARLY'">{{t('YEARLY')}}</button></div>
+   @if(plans.length){<div class="orbit-price-grid" [class.single]="plans.length===1">
+    @for(p of plans;track p.id){<article class="orbit-price"><h3 dir="auto">{{lang==='ar'?p.nameAr:p.nameEn}}</h3><p dir="auto">{{lang==='ar'?p.descriptionAr:p.descriptionEn}}</p><div class="orbit-amount"><strong>{{money(period==='MONTHLY'?p.monthlyPrice:p.yearlyPrice)}}</strong><small>{{t(period==='MONTHLY'?'monthUnit':'yearUnit')}}</small></div><ul><li><gym-icon name="check"/>{{t('planStandardFeatures')}}</li><li><gym-icon name="check"/>{{t('planLocalPayment')}}</li></ul><a class="btn orbit-primary" [href]="authenticated?'#overview':'#register'">{{t(authenticated?'openGym':'startTrial')}} <gym-icon name="arrow" class="directional"/></a></article>}
+   </div>}@else{<p class="orbit-empty" role="status">{{t(loaded?'pricingUnavailable':'loading')}}</p>}
+  </section>
+  <section class="orbit-bottom"><div><h2>{{t('landingEnd')}}</h2><p>{{t('landingEndSub')}}</p></div><a class="btn orbit-primary" [href]="authenticated?'#overview':'#register'">{{t(authenticated?'openGym':'startTrial')}} <gym-icon name="arrow" class="directional"/></a></section>
+ </main>
+ <footer class="orbit-footer"><div><a class="orbit-brand" href="#home"><img src="assets/logo.svg" alt=""><span dir="ltr">NadiOrbit<span>.</span></span></a><small>{{t('footerProduct')}}</small></div><div></div></footer>
+</div>

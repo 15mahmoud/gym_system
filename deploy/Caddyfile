@@ -1,0 +1,37 @@
+{
+	admin off
+}
+
+(common_headers) {
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+	}
+	encode zstd gzip
+}
+
+{$GYM_PUBLIC_HOST} {
+	import common_headers
+	route {
+		@private_ops path /api/platform/operator-entry /api/platform/auth /api/platform/auth/* /api/platform/admin /api/platform/admin/*
+		respond @private_ops 404
+		reverse_proxy app:8080 {
+			header_up X-Orbit-Client-IP {remote_host}
+		}
+	}
+}
+
+{$GYM_OPERATOR_HOST} {
+	import common_headers
+	route {
+		@ops_network remote_ip {$GYM_OPERATOR_CIDR}
+		handle @ops_network {
+			reverse_proxy app:8080 {
+				header_up X-Orbit-Client-IP {remote_host}
+			}
+		}
+		respond 404
+	}
+}

@@ -1,0 +1,99 @@
+name: nadiorbit
+x-nadiorbit-image: &nadiorbit_image
+  image: nadiorbit-local:1.2.0
+  build:
+    context: ..
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nadiorbit
+      POSTGRES_USER: orbit_migrator
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a strong separate PostgreSQL migration password}
+      ORBIT_APP_DB_PASSWORD: ${ORBIT_APP_DB_PASSWORD:?Set a strong runtime PostgreSQL password}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./init-runtime-db.sh:/docker-entrypoint-initdb.d/10-runtime.sh:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orbit_migrator -d nadiorbit"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  migrate:
+    <<: *nadiorbit_image
+    entrypoint: ["java", "-Dloader.main=com.gym.gym_system.DatabaseMigrate", "-cp", "/opt/nadiorbit/app.jar", "org.springframework.boot.loader.launch.PropertiesLauncher"]
+    command: []
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:rw,nosuid,size=128m"]
+    environment:
+      FLYWAY_URL: jdbc:postgresql://db:5432/nadiorbit
+      FLYWAY_USER: orbit_migrator
+      FLYWAY_PASSWORD: ${POSTGRES_PASSWORD:?Set a database migration password}
+    networks: [data]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+  app:
+    <<: *nadiorbit_image
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:rw,nosuid,size=128m"]
+    networks: [front, data]
+    environment:
+      SPRING_PROFILES_ACTIVE: production
+      SPRING_FLYWAY_ENABLED: "false" # The isolated migrator starts before the limited runtime.
+      GYM_DB_URL: jdbc:postgresql://db:5432/nadiorbit
+      GYM_DB_USER: orbit_app
+      GYM_DB_PASSWORD: ${ORBIT_APP_DB_PASSWORD:?Set a runtime database password}
+      GYM_BIND_ADDRESS: 0.0.0.0
+      GYM_PORT: "8080"
+      GYM_DEMO: "false"
+      GYM_MEMBER_DEMO_SMS: "false"
+      GYM_SECURE_COOKIES: "true"
+      GYM_TRUSTED_PROXY_IP: 172.30.77.2
+      GYM_PUBLIC_HOST: ${GYM_PUBLIC_HOST:?Set the real public hostname}
+      GYM_OPERATOR_HOST: ${GYM_OPERATOR_HOST:?Set a distinct operator hostname}
+      GYM_PLATFORM_ADMIN_USERNAME: ${GYM_PLATFORM_ADMIN_USERNAME:?Set a dedicated operator login}
+      GYM_PLATFORM_ADMIN_PASSWORD: ${GYM_PLATFORM_ADMIN_PASSWORD:?Set a long operator password}
+      GYM_PLATFORM_ADMIN_TOTP_SECRET: ${GYM_PLATFORM_ADMIN_TOTP_SECRET:?Set operator authenticator secret}
+      GYM_TWILIO_ACCOUNT_SID: ${GYM_TWILIO_ACCOUNT_SID:-}
+      GYM_TWILIO_AUTH_TOKEN: ${GYM_TWILIO_AUTH_TOKEN:-}
+      GYM_TWILIO_VERIFY_SERVICE_SID: ${GYM_TWILIO_VERIFY_SERVICE_SID:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  proxy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    networks:
+      front:
+        ipv4_address: 172.30.77.2
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      GYM_PUBLIC_HOST: ${GYM_PUBLIC_HOST:?Set a public hostname}
+      GYM_OPERATOR_HOST: ${GYM_OPERATOR_HOST:?Set an operator hostname}
+      GYM_OPERATOR_CIDR: ${GYM_OPERATOR_CIDR:?Set authorized operator IPs}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [app]
+networks:
+  front:
+    ipam:
+      config:
+        - subnet: 172.30.77.0/24
+  data:
+    internal: true
+volumes:
+  data:
+  caddy_data:
+  caddy_config:

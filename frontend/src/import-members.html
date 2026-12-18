@@ -1,0 +1,49 @@
+<div class="workflow-stack import-workflow">
+ <section class="panel import-start">
+  <div class="panel-head"><div><span class="step-number" aria-hidden="true">01</span><h2>{{t('importFile')}}</h2><p>{{t('importFileHelp')}}</p></div><button class="btn outline" type="button" [disabled]="preparingTemplate" (click)="template()"><gym-icon name="download"/>{{t('importTemplate')}}</button></div>
+  @if(!result){
+   <div class="import-file-area">
+    <label class="import-file-label"><span class="stat-icon lemon"><gym-icon name="upload"/></span><div><strong>{{t('importChooseFile')}}</strong><small dir="auto">{{file?.name??t('importNoFile')}}</small></div><input type="file" class="import-file-input" [attr.aria-label]="t('importFile')" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" [disabled]="loading||committing" (change)="select($event)"></label>
+    <div class="row-actions"><button type="button" class="btn primary" [disabled]="!file||loading||committing" (click)="preview()"><gym-icon name="search"/>{{t(loading?'loading':'importPreview')}}</button></div>
+    <p class="muted">{{t('importFields')}}</p>
+    <p class="muted">{{t('importOpening')}}</p>
+   </div>
+  }
+ </section>
+ @if(error){<div class="alert" role="alert"><gym-icon name="alert"/>{{t(error)}}</div>}
+ @if(loading){<div class="panel empty" role="status"><span><gym-icon name="refresh"/></span><strong>{{t('loading')}}</strong></div>}
+ @if(report;as current){
+  <section class="panel import-review" aria-labelledby="import-review-title">
+   <div class="panel-head"><div><span class="step-number" aria-hidden="true">02</span><h2 id="import-review-title">{{t('importReview')}}</h2></div><button class="btn outline" type="button" [attr.aria-pressed]="showIssues" (click)="toggleIssues()">{{t('importOnlyIssues')}}</button></div>
+   <div class="import-metrics">
+    <div><span>{{t('importRows')}}</span><strong>{{fmt(current.total)}}</strong></div>
+    <div><span>{{t('importValid')}}</span><strong>{{fmt(current.valid)}}</strong></div>
+    <div><span>{{t('importInvalid')}}</span><strong>{{fmt(current.invalid)}}</strong></div>
+   </div>
+   @if(current.rows.length<current.total){<p class="import-review-note">{{t('importLimit')}}</p>}
+   @if(pageRows.length){
+    <div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('importReview')"><table><thead><tr><th>{{t('importLine')}}</th><th>{{t('member')}}</th><th>{{t('phone')}}</th><th>{{t('plan')}}</th><th>{{t('startDate')}}</th><th>{{t('endDate')}}</th><th>{{t('price')}}</th><th>{{t('paid')}}</th><th>{{t('importIssues')}}</th></tr></thead><tbody>
+     @for(row of pageRows;track row.line){<tr><td>{{fmt(row.line)}}</td><td dir="auto"><strong>{{row.name||'—'}}</strong>@if(row.email){<small class="import-email" dir="ltr">{{row.email}}</small>}</td><td><bdi>{{row.phone||'—'}}</bdi></td><td dir="auto">{{row.plan||'—'}}</td><td><bdi>{{row.startDate||'—'}}</bdi></td><td><bdi>{{row.endDate||'—'}}</bdi></td><td>{{money(row.price)}}</td><td>{{money(row.paid)}}</td><td>
+      @if(row.errors.length){<ul class="import-error-list">@for(reason of row.errors;track $index){<li dir="auto">{{rowError(reason)}}</li>}</ul>}@else{<span class="status" data-state="ACTIVE">{{t('importOk')}}</span>}
+     </td></tr>}
+    </tbody></table></div>
+    @if(pageCount>1){<div class="workflow-pagination"><button type="button" class="btn outline sm" [disabled]="page===0" (click)="page=page-1">{{t('importBack')}}</button><span>{{fmt(page+1)}} / {{fmt(pageCount)}}</span><button type="button" class="btn outline sm" [disabled]="page+1>=pageCount" (click)="page=page+1">{{t('importMore')}}</button></div>}
+   }@else{<div class="empty"><span><gym-icon name="empty"/></span><strong>{{t(current.total===0?'importEmpty':'noResults')}}</strong></div>}
+  </section>
+  <section class="panel import-confirm">
+   <div class="panel-head"><div><span class="step-number" aria-hidden="true">03</span><h2>{{t('importCommit')}}</h2><p>{{t('importConfirmHint')}}</p></div><span class="stat-icon lemon"><gym-icon name="staff"/></span></div>
+   <div class="import-confirm-inner">
+    @if(expired){<div class="alert" role="status"><gym-icon name="clock"/>{{t('IMPORT_EXPIRED')}}</div>}
+    @else if(current.invalid>0){<div class="alert" role="status"><gym-icon name="alert"/>{{t('importFix')}}</div>}
+    @else if(current.total===0){<div class="alert" role="status"><gym-icon name="alert"/>{{t('importEmpty')}}</div>}
+    @if(canCommit){
+     <label class="member-attestation"><input type="checkbox" name="confirmedImport" [(ngModel)]="confirmed" [disabled]="committing"><span>{{t('importConfirmCheck')}}</span></label>
+    }
+    <button type="button" class="btn primary" [disabled]="!canCommit||!confirmed||committing" (click)="commit()"><gym-icon name="upload"/>{{t(committing?'saving':'importCommit')}}</button>
+   </div>
+  </section>
+ }
+ @if(result;as done){
+  <section class="panel import-finished" aria-live="polite"><div class="panel-head"><div><h2>{{t('importDone')}}</h2></div><span class="stat-icon lemon"><gym-icon name="check"/></span></div><div class="import-metrics"><div><span>{{t('importCreatedMembers')}}</span><strong>{{fmt(done.createdMembers)}}</strong></div><div><span>{{t('importCreatedMemberships')}}</span><strong>{{fmt(done.createdMemberships)}}</strong></div></div><div class="import-confirm-inner"><button type="button" class="btn outline" (click)="restart()">{{t('importAnother')}}</button></div></section>
+ }
+</div>

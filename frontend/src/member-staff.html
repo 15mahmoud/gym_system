@@ -1,0 +1,49 @@
+<div class="member-staff">
+ <section class="panel member-share">
+  <div class="member-share-copy">
+   <div class="panel-head"><div><h2>{{t('enrolmentLink')}}</h2><p>{{t('enrolmentLinkCopy')}}</p></div><span class="stat-icon lemon"><gym-icon name="members"/></span></div>
+   <div class="member-link-inner">
+    <input #urlInput [attr.aria-label]="t('enrolmentLink')" [value]="enrolmentUrl" dir="ltr" readonly (focus)="urlInput.select()">
+    <div class="row-actions"><button class="btn primary" type="button" (click)="copy()">{{t('copyLink')}}</button><a class="btn outline" [href]="enrolmentUrl" target="_blank" rel="noopener noreferrer">{{t('openLink')}} <gym-icon name="up"/></a>@if(!qr){<button class="btn outline" type="button" [disabled]="qrBusy" (click)="generateQr()">{{t(qrBusy?'loading':'showQr')}}</button>}</div>
+    @if(localLink){<p class="muted">{{t('enrolmentLocal')}}</p>}
+    @if(shareFeedback){<p class="muted" role="status">{{t(shareFeedback)}}</p>}
+    @if(qrError){<div class="alert" role="alert"><gym-icon name="alert"/>{{t('qrFailed')}}</div>}
+   </div>
+  </div>
+  @if(qr){<div class="member-qr"><img [src]="qr" [alt]="t('qrAlt')" width="144" height="144"><a class="btn outline sm" [href]="qr" [attr.download]="slug+'-enrolment.png'"><gym-icon name="download"/>{{t('downloadQr')}}</a></div>}
+ </section>
+ @if(error){<div class="alert spread" role="alert"><span><gym-icon name="alert"/> {{t(error)}}</span><button type="button" class="btn outline" (click)="load()">{{t('retry')}}</button></div>}
+ @if(feedback){<div class="platform-success" role="status"><gym-icon name="check"/>{{t(feedback)}}</div>}
+ <section class="panel member-inbox" [attr.aria-busy]="loading">
+  <div class="toolbar member-inbox-tools">
+   <div class="segmented"><button type="button" [class.current]="tab==='requests'" [attr.aria-pressed]="tab==='requests'" (click)="tab='requests'">{{t('staffPaymentRequests')}} <span class="count-pill">{{pendingPurchases}}</span></button><button type="button" [class.current]="tab==='links'" [attr.aria-pressed]="tab==='links'" (click)="tab='links'">{{t('staffLinks')}} <span class="count-pill">{{pendingLinks}}</span></button></div>
+   <select [attr.aria-label]="t('status')" [(ngModel)]="pendingOnly"><option [ngValue]="true">{{t('PENDING')}}</option><option [ngValue]="false">{{t('all')}}</option></select>
+   <button type="button" class="btn outline export" [disabled]="loading" (click)="load()"><gym-icon name="refresh"/>{{t('refreshRequests')}}</button>
+  </div>
+  @if(loading){<div class="loading-strip" role="status"><span class="visually-hidden">{{t('loading')}}</span></div>}
+  @if(tab==='requests'){
+   @if(visibleRequests.length){<div tabindex="0" class="table-scroll" role="region" [attr.aria-label]="t('staffPaymentRequests')"><table><thead><tr><th>{{t('member')}}</th><th>{{t('plan')}}</th><th>{{t('amount')}}</th><th>{{t('method')}}</th><th>{{t('reference')}}</th><th>{{t('status')}}</th><th>{{t('actions')}}</th></tr></thead><tbody>
+    @for(p of visibleRequests;track p.id){<tr><td><strong dir="auto">{{p.memberName}}</strong><br><small>#{{p.id}} · {{date(p.createdAt)}}</small></td><td dir="auto">{{p.planName}}</td><td>{{money(p.amount)}}</td><td>{{t(p.method)}}</td><td><bdi>{{p.reference||'—'}}</bdi></td><td><span class="status" [attr.data-state]="p.status">{{t(p.status)}}</span></td><td>@if(p.status==='PENDING'){<div class="row-actions"><button type="button" class="btn primary sm" (click)="review('requests','approve',p)">{{t('approve')}}</button><button type="button" class="btn outline danger-text sm" (click)="review('requests','reject',p)">{{t('reject')}}</button></div>}@else{—}</td></tr>}
+   </tbody></table></div>}@else{<div class="empty"><span><gym-icon name="empty"/></span><strong>{{t(loading?'loading':'noPendingPayments')}}</strong></div>}
+  }@else{
+   @if(visibleLinks.length){<div tabindex="0" class="table-scroll" role="region" [attr.aria-label]="t('staffLinks')"><table><thead><tr><th>{{t('member')}}</th><th>{{t('phone')}}</th><th>{{t('memberRecord')}}</th><th>{{t('date')}}</th><th>{{t('status')}}</th><th>{{t('actions')}}</th></tr></thead><tbody>
+    @for(p of visibleLinks;track p.id){<tr><td><strong dir="auto">{{p.name}}</strong></td><td><bdi>{{p.phone}}</bdi></td><td>{{p.memberId?'#'+p.memberId:'—'}}</td><td>{{date(p.createdAt)}}</td><td><span class="status" [attr.data-state]="p.status">{{t(p.status)}}</span></td><td>@if(p.status==='PENDING'||p.status==='REJECTED'){<div class="row-actions"><button type="button" class="btn primary sm" (click)="review('links','approve',p)">{{t('approve')}}</button>@if(p.status==='PENDING'){<button type="button" class="btn outline danger-text sm" (click)="review('links','reject',p)">{{t('reject')}}</button>}</div>}@else{—}</td></tr>}
+   </tbody></table></div>}@else{<div class="empty"><span><gym-icon name="empty"/></span><strong>{{t(loading?'loading':'noPendingLinks')}}</strong></div>}
+  }
+ </section>
+</div>
+<dialog #reviewDialog aria-labelledby="member-review-modal" (cancel)="$event.preventDefault(); !submitting&&closeReview()">
+ @if(selected;as a){
+  <form ngNoForm (submit)="$event.preventDefault();confirm()">
+   <div class="modal-head"><h2 id="member-review-modal">{{t(a.action)}}</h2><button class="icon-btn" type="button" [attr.aria-label]="t('close')" [disabled]="submitting" (click)="closeReview()"><gym-icon name="close"/></button></div>
+   <div class="modal-body">
+    @if(formError){<div class="alert" role="alert"><gym-icon name="alert"/>{{t(formError)}}</div>}
+    @if(selectedPayment;as p){<div class="platform-total"><strong dir="auto">{{p.memberName}} · {{p.planName}}</strong><strong>{{money(p.amount)}}</strong></div>}
+    @if(selectedLink;as x){<div class="platform-total"><strong dir="auto">{{x.name}}</strong><strong><bdi>{{x.phone}}</bdi> · {{x.memberId?'#'+x.memberId:'—'}}</strong></div>}
+    <p class="member-review-explain">{{t(a.action==='reject'?'staffRejectCopy':a.kind==='links'?'verifyInPerson':'payReviewCopy')}}</p>
+    @if(a.action==='approve'){<label class="member-attestation"><input type="checkbox" name="verifiedExternally" [(ngModel)]="checked" [disabled]="submitting" required><span>{{t(a.kind==='links'?'confirmMemberIdentity':'confirmMemberMoney')}}</span></label>}
+   </div>
+   <div class="modal-foot"><button type="button" class="btn outline" [disabled]="submitting" (click)="closeReview()">{{t('cancel')}}</button><button type="submit" class="btn" [class.primary]="a.action==='approve'" [class.outline]="a.action==='reject'" [class.danger-text]="a.action==='reject'" [disabled]="submitting||(a.action==='approve'&&!checked)">{{t(submitting?'saving':'confirm')}}</button></div>
+  </form>
+ }
+</dialog>

@@ -1,0 +1,36 @@
+<div class="workflow-stack renewal-workflow">
+ <section class="subscription-strip renewal-banner"><div><span class="orbit-kicker"><i></i>{{t('renewals')}}</span><h2>{{t('renewalOverview')}}</h2><p>{{t('renewalOnlyInApp')}}</p></div>@if(summary;as s){<div class="sub-dates"><div><span>{{t('renewalWindow')}}</span><b>{{fmt(s.windowDays)}}</b></div><div><span>{{t('renewalAsOf')}}</span><b>{{date(s.asOf)}}</b></div></div>}</section>
+ @if(error){<div class="alert spread" role="alert"><span><gym-icon name="alert"/> {{t(error)}}</span><button class="btn outline" type="button" (click)="load()">{{t('retry')}}</button></div>}
+ @if(feedback){<div class="platform-success" role="status"><gym-icon name="check"/>{{t(feedback)}}</div>}
+ <div class="renewal-filters" [attr.aria-label]="t('status')">
+  @for(item of tabs;track item.status){<button type="button" class="renewal-filter" [class.selected]="tab===item.status" [attr.aria-pressed]="tab===item.status" (click)="tab=item.status"><span class="stat-icon" [class.lemon]="item.status==='RENEWED'" [class.peach]="item.status==='EXPIRED'" [class.violet]="item.status==='PENDING'" [class.blue]="item.status==='EXPIRING'"><gym-icon [name]="item.icon"/></span><span><small>{{t(item.label)}}</small><strong>{{summary?fmt(summary.counts[item.count]):'—'}}</strong></span></button>}
+ </div>
+ <section class="panel renewal-list" [attr.aria-busy]="loading">
+  <div class="toolbar"><label class="search-box"><gym-icon name="search"/><input [attr.aria-label]="t('renewalSearch')" [placeholder]="t('renewalSearch')" [(ngModel)]="search"></label><button class="btn outline export" type="button" [disabled]="loading" (click)="load()"><gym-icon name="refresh"/>{{t('refreshRenewals')}}</button></div>
+  @if(loading){<div class="loading-strip" role="status"><span class="visually-hidden">{{t('loading')}}</span></div>}
+  @if(rows.length){<div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('renewals')"><table><thead><tr><th>{{t('member')}}</th><th>{{t('phone')}}</th><th>{{t('endDate')}}</th><th>{{t('status')}}</th><th>{{t('renewalOptInState')}}</th><th>{{t('renewalLastContact')}}</th><th>{{t('actions')}}</th></tr></thead><tbody>
+   @for(row of rows;track row.membershipId){<tr><td><strong dir="auto">{{row.memberName}}</strong></td><td><bdi>{{row.phone}}</bdi></td><td>{{date(row.endDate)}}</td><td><span class="status" [attr.data-state]="row.status">{{t(row.status==='PENDING'?'PENDING_RENEWAL':row.status)}}</span></td><td>{{t(row.reminderOptIn?'renewalEnabled':'renewalDisabled')}}</td><td>{{row.lastContactAt?dateTime(row.lastContactAt):t('renewalNoContact')}}</td><td><button type="button" class="btn outline sm" (click)="showContact(row)">{{t('renewalLog')}}</button></td></tr>}
+  </tbody></table></div>}@else{<div class="empty"><span><gym-icon name="empty"/></span><strong>{{t(loading?'loading':search?'noResults':'renewalEmpty')}}</strong></div>}
+ </section>
+ @if(owner){
+  <section class="panel renewal-settings" [attr.aria-busy]="settingsLoading||settingsBusy">
+   <div class="panel-head"><div><h2>{{t('renewalSettings')}}</h2><p>{{t('renewalOnlyInApp')}}</p></div><span class="stat-icon lemon"><gym-icon name="staff"/></span></div>
+   @if(settingsError){<div class="alert settings-alert" role="alert"><gym-icon name="alert"/>{{t(settingsError)}}<button type="button" class="btn outline sm" (click)="loadSettings()">{{t('retry')}}</button></div>}
+   @if(settings;as prefs){
+    <form class="renewal-settings-form" ngNoForm (submit)="$event.preventDefault();saveSettings()">
+     <label class="renewal-check"><input name="enabled" type="checkbox" [(ngModel)]="prefs.enabled" [disabled]="settingsBusy"><span>{{t('renewalEnable')}}</span></label>
+     <label class="renewal-days"><span>{{t('renewalDays')}}</span><input name="daysBefore" type="number" dir="ltr" [(ngModel)]="prefs.daysBefore" min="1" max="14" step="1" [disabled]="settingsBusy" required></label>
+     <label class="renewal-check"><input name="notifyOnExpiry" type="checkbox" [(ngModel)]="prefs.notifyOnExpiry" [disabled]="settingsBusy"><span>{{t('renewalOnExpiry')}}</span></label>
+     <button type="submit" class="btn primary" [disabled]="settingsBusy">{{t(settingsBusy?'saving':'save')}}</button>
+    </form>
+   }@else if(settingsLoading){<div class="empty" role="status">{{t('loading')}}</div>}
+  </section>
+ }
+</div>
+<dialog #contactDialog aria-labelledby="contact-dialog-title" (cancel)="$event.preventDefault(); !contactBusy&&closeContact()">
+ @if(selected;as r){
+  <div class="modal-head"><h2 id="contact-dialog-title">{{t('renewalLog')}}</h2><button type="button" class="icon-btn" [attr.aria-label]="t('close')" [disabled]="contactBusy" (click)="closeContact()"><gym-icon name="close"/></button></div>
+  <div class="modal-body"><strong dir="auto">{{r.memberName}}</strong><p class="member-review-explain">{{t('renewalLogQuestion')}} {{t('renewalLogCopy')}}</p>@if(contactError){<div class="alert" role="alert"><gym-icon name="alert"/>{{t(contactError)}}</div>}</div>
+  <div class="modal-foot"><button type="button" class="btn outline" [disabled]="contactBusy" (click)="closeContact()">{{t('cancel')}}</button><button type="button" class="btn primary" [disabled]="contactBusy" (click)="contact()">{{t(contactBusy?'saving':'confirm')}}</button></div>
+ }
+</dialog>

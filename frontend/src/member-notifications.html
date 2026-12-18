@@ -1,0 +1,19 @@
+<div class="workflow-stack member-notifications">
+ @if(error){<div class="alert spread" role="alert"><span><gym-icon name="alert"/> {{t(error)}}</span><button type="button" class="btn outline sm" (click)="load()">{{t('retry')}}</button></div>}
+ @if(notice){<div class="platform-success" role="status"><gym-icon name="check"/>{{t(notice)}}</div>}
+ <section class="panel" [attr.aria-busy]="pending">
+  <div class="panel-head"><div><h2>{{t('notificationInbox')}}</h2><p>{{t('renewalInside')}}</p></div>@if(unread){<span class="count-pill">{{unread}} {{t('notificationUnread')}}</span>}@else{<span class="stat-icon lemon"><gym-icon name="bell"/></span>}</div>
+  @for(n of data;track n.id){<article class="member-notice" [class.member-notice-unread]="!n.readAt"><span class="stat-icon" [class.lemon]="!n.readAt" [class.blue]="!!n.readAt"><gym-icon name="clock"/></span><div><h3>{{t(n.kind==='EXPIRY'?'notificationOn':'notificationBefore')}}</h3><p>{{t('endsOn')}} {{date(n.endDate)}}. {{t('notificationOnCopy')}}</p><time [attr.datetime]="n.createdAt">{{date(n.createdAt)}}</time></div>@if(!n.readAt){<button type="button" class="btn outline sm" [disabled]="marking!==null" (click)="read(n)">{{t('notificationMarkRead')}}</button>}</article>}
+  @empty{<div class="empty"><span><gym-icon name="bell"/></span><strong>{{t(pending?'loading':'notificationEmpty')}}</strong></div>}
+ </section>
+ <section class="panel" [attr.aria-busy]="pending||saving">
+  <div class="panel-head"><div><h2>{{t('notificationPreferences')}}</h2><p>{{t('notificationHelp')}}</p></div><span class="stat-icon blue"><gym-icon name="staff"/></span></div>
+  @if(preferences;as prefs){
+   <form class="member-notification-pref" ngNoForm (submit)="$event.preventDefault();save()">
+    <label class="renewal-check"><input type="checkbox" name="renewalOptIn" [(ngModel)]="prefs.renewalOptIn" [disabled]="saving"><span>{{t('notificationAllow')}}</span></label>
+    @if(preferenceError){<div class="alert" role="alert"><gym-icon name="alert"/>{{t(preferenceError)}}</div>}
+    <button class="btn primary" type="submit" [disabled]="saving||prefs.renewalOptIn===savedOptIn">{{t(saving?'saving':'notificationSave')}}</button>
+   </form>
+  }
+ </section>
+</div>

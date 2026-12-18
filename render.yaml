@@ -1,0 +1,50 @@
+services:
+  - type: web
+    name: nadiorbit-preview
+    runtime: docker
+    region: frankfurt
+    plan: free
+    healthCheckPath: /
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: production
+      - key: SPRING_FLYWAY_ENABLED
+        value: 'false'
+      - key: GYM_PORT
+        value: '10000'
+      - key: GYM_BIND_ADDRESS
+        value: 0.0.0.0
+      - key: GYM_PUBLIC_HOST
+        fromService:
+          name: nadiorbit-preview
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - key: GYM_OPERATOR_HOST
+        value: ops.nadiorbit.invalid
+      - key: GYM_OPERATOR_DISABLED
+        value: 'true'
+      - key: GYM_PLATFORM_ADMIN_USERNAME
+        value: preview-disabled
+      - key: GYM_PLATFORM_ADMIN_PASSWORD
+        generateValue: true
+      - key: GYM_PLATFORM_ADMIN_TOTP_SECRET
+        sync: false
+      - key: GYM_REGISTRATION
+        value: 'false'
+      - key: GYM_DEMO
+        value: 'false'
+      - key: GYM_MEMBER_DEMO_SMS
+        value: 'false'
+      - key: GYM_DB_URL
+        sync: false
+      - key: GYM_DB_USER
+        value: orbit_app
+      - key: GYM_DB_PASSWORD
+        sync: false
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: '4'
+      - key: SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE
+        value: '0'
+      - key: JAVA_TOOL_OPTIONS
+        value: '-Xms64m -Xmx245m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=32m -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError'
