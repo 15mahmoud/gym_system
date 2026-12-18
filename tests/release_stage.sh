@@ -240,6 +240,17 @@ EDGE
     export QA_BROWSER_FIXTURE="$work/browser-fixture.json" QA_BROWSER_URL="https://localhost:$edge_port"
     printf 'Synthetic HTTPS browser fixture after checks: %s\n' "$QA_BROWSER_FIXTURE"
   fi
+  # The operator's production replay watermark is database-wide. Even a
+  # fresh synthetic secret cannot legitimately reuse the previous time slot.
+  prior_step=$(psql -At -c 'SELECT last_step FROM public.orbit_operator_totp WHERE id=1;')
+  if [[ $prior_step =~ ^[0-9]+$ ]]; then
+    now=$(date +%s)
+    wait_secs=$(( (prior_step + 1) * 30 - now + 1 ))
+    if (( wait_secs > 0 )); then
+      (( wait_secs <= 31 ))
+      sleep "$wait_secs"
+    fi
+  fi
   python3 "$tests/smoke_release.py"
   [[ "$(psql -At -c "SELECT count(*) FROM public.platform_gym_audit a JOIN public.gyms g ON g.id=a.gym_id WHERE g.slug='qa-left' AND a.action IN ('CREATE','EDIT','ARCHIVE','UNARCHIVE');")" == 4 ]]
   [[ "$(psql -At -c "SELECT count(*) FROM public.gym_member_audit a JOIN public.gyms g ON g.id=a.gym_id WHERE g.slug='qa-left' AND a.action IN ('ARCHIVE','RESTORE','RECOVERY_ISSUED');")" == 3 ]]
